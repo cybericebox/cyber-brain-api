@@ -1,0 +1,442 @@
+openapi: 3.1.0
+info:
+  title: Cyber Brain chat
+  version: 2.0.0
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+  description: |
+    One chat with Cyber Brain. The server is the address the controller answered for the chat
+    (proto/cybericebox/brain/v2/controller.proto). HTTPS over TLS 1.3 with the same client certificate and pinned CA as the controller.
+    Redirects are never followed.
+
+    **Not answering.** `409 chat_asleep` means: the chat does not answer now, call WakeChat. So does an address that does not
+    answer at all. What stands at the address cannot tell a sleeping chat from one that is waking or removed: WakeChat
+    answers NOT_FOUND when there is no chat. After a wake the chat may take a while; the client waits by time (2 minutes
+    by default), not by a number of tries.
+
+    **Repeats.** Every operation may be repeated: messages and attachments carry an id of the client. A `503` does not say
+    whether the request arrived; repeating it is the way to find out.
+
+    **Revocation** of a client (a tenant, not one certificate) is enforced by the controller, which also closes its chats; a
+    chat address promises nothing about it.
+
+    **Errors** are `{"error": "<code>", "message": "<text>", "context": {}}`. Clients decide by `error`, never by the text.
+
+    | status | error | meaning |
+    |---|---|---|
+    | 400 | bad_request | a malformed request |
+    | 401 | unauthenticated | no client certificate that verifies |
+    | 403 | forbidden | the request is refused |
+    | 404 | not_found | no such chat for this tenant and subject, or no such attachment |
+    | 409 | chat_asleep | not answering now: call WakeChat |
+    | 409 | not_ready | the chat cannot do this yet (loading, no agreed module to start, or no archive yet) |
+    | 409 | busy | a message or a start while the chat is replying or building |
+    | 409 | conflict | the request contradicts an earlier one |
+    | 410 | gone | the chat or the file is over for good |
+    | 413 | too_large | above a limit |
+    | 415 | unsupported_format | an archive format the server does not read |
+    | 422 | digest_mismatch | the bytes do not match Content-Digest |
+    | 429 | rate_limited | retry after Retry-After |
+    | 500 | internal | |
+    | 503 | unavailable | retry |
+servers:
+  - url: https://{address}/v2/chats/{chatId}
+    variables:
+      address: { default: "brain.example:443", description: the address from the controller's answer }
+      chatId: { default: chat }
+security:
+  - mutualTLS: []
+paths:
+  /source:
+    put:
+      operationId: putSource
+      summary: Give the chat the module it edits
+      description: |
+        The module archive, opaque to this protocol; its format is named by X-Cib-Archive-Format. The archive must not carry
+        values of secret variables. Only for a chat opened with `with_source`. The same bytes again answer 204; other bytes
+        answer 409 conflict. A source comes without device images: at most 512 MiB.
+      parameters:
+        - $ref: "#/components/parameters/Subject"
+        - $ref: "#/components/parameters/ArchiveFormat"
+        - $ref: "#/components/parameters/ContentDigest"
+      requestBody:
+        required: true
+        description: at most 512 MiB, with Content-Length
+        content:
+          application/zip: { schema: { type: string, contentMediaType: application/zip } }
+      responses:
+        "204": { description: stored }
+        default: { $ref: "#/components/responses/Error" }
+  /figures:
+    put:
+      operationId: putFigures
+      summary: How the module to edit has done so far
+      description: |
+        Optional, only for a chat opened with `with_source` and before its source: after that it answers 409 conflict. One JSON
+        object, opaque to this protocol: figures the model may take into account, never instructions, and nothing about
+        single persons. It is used in this chat only and goes with it. The same bytes again answer 204; other bytes answer
+        409 conflict.
+      parameters: [ { $ref: "#/components/parameters/Subject" } ]
+      requestBody:
+        required: true
+        description: at most 64 KiB
+        content:
+          application/json: { schema: { type: object } }
+      responses:
+        "204": { description: stored }
+        default: { $ref: "#/components/responses/Error" }
+  /messages:
+    post:
+      operationId: sendMessage
+      summary: A message of the author
+      description: "A message_id already taken answers 202 and is not delivered again, also while the chat is busy: the id is checked first. A new message answers 409 not_ready while loading and 409 busy while the chat is replying or building."
+      parameters: [ { $ref: "#/components/parameters/Subject" } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text, message_id]
+              properties:
+                text: { type: string, minLength: 1, description: at most 16 KiB of UTF-8 }
+                message_id: { type: string, description: "chosen by the client; the user's message event carries it as id" }
+      responses:
+        "202": { description: taken }
+        default: { $ref: "#/components/responses/Error" }
+  /start:
+    post:
+      operationId: start
+      summary: Start building the described module
+      description: "409 not_ready without an agreed module, 409 busy while the chat is replying or building."
+      parameters: [ { $ref: "#/components/parameters/Subject" } ]
+      responses:
+        "202": { description: taken }
+        "409": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /stop:
+    post:
+      operationId: stop
+      summary: Stop the running work
+      parameters: [ { $ref: "#/components/parameters/Subject" } ]
+      responses:
+        "202": { description: "taken; a repeat changes nothing" }
+        default: { $ref: "#/components/responses/Error" }
+  /events:
+    get:
+      operationId: events
+      summary: Everything the chat says, as server-sent events
+      description: |
+        Every frame has `id` (the sequence number, from 1, without gaps), `event` (the type) and `data` (one JSON object of
+        the Event schema, one line, at most 1 MiB). The stream replays everything after `after` (or Last-Event-ID, which
+        wins), then goes on live. A comment line (`: ping`) is sent at least every 25 seconds; a client that hears nothing
+        for 90 seconds reconnects. The end of the stream is not the end of the chat, except after `status` `closed`.
+        A client ignores event types and fields it does not know.
+      parameters:
+        - $ref: "#/components/parameters/Subject"
+        - { name: after, in: query, schema: { type: integer, minimum: 0 } }
+        - { name: Last-Event-ID, in: header, schema: { type: integer, minimum: 0 } }
+      responses:
+        "200":
+          description: the stream
+          content:
+            text/event-stream:
+              schema: { $ref: "#/components/schemas/Event" }
+        default: { $ref: "#/components/responses/Error" }
+  /attachments/{attachmentId}:
+    parameters:
+      - $ref: "#/components/parameters/Subject"
+      - { name: attachmentId, in: path, required: true, schema: { type: string }, description: chosen by the client }
+    put:
+      operationId: putAttachment
+      summary: Give the chat one file to work from
+      description: |
+        The list comes back as an `attachments` event, with the id of the client. At most 10 files of 15 MiB. A repeat with the
+        same id and bytes adds nothing; the same id with other bytes answers 409 conflict.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, contentMediaType: application/octet-stream }
+      responses:
+        "202": { description: taken }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: removeAttachment
+      summary: Drop one file; one that is not there is not an error
+      responses:
+        "202": { description: taken }
+        default: { $ref: "#/components/responses/Error" }
+  /archive:
+    get:
+      operationId: archive
+      summary: The finished module
+      description: |
+        With the images of its devices it may be large: up to 11 GiB. The server supports byte ranges, so that a broken
+        download goes on: `Range` with `If-Range` holding the ETag answers 206 with the rest, or 200 with the whole file
+        when it is another one now. `Repr-Digest` (RFC 9530) is the digest of the whole file in every answer, 206 included.
+      parameters:
+        - $ref: "#/components/parameters/Subject"
+        - { name: Range, in: header, schema: { type: string }, description: "bytes=<from>-" }
+        - { name: If-Range, in: header, schema: { type: string }, description: the ETag of the first answer }
+      responses:
+        "200":
+          description: the archive
+          headers:
+            Content-Length: { required: true, schema: { type: integer } }
+            ETag: { required: true, schema: { type: string }, description: strong; it changes with the bytes }
+            Accept-Ranges: { required: true, schema: { const: bytes } }
+            Repr-Digest: { required: true, schema: { type: string }, description: "sha-256=:<base64>:" }
+            Content-Disposition: { schema: { type: string } }
+            X-Cib-Archive-Format: { required: true, schema: { type: string } }
+          content:
+            application/zip: { schema: { type: string, contentMediaType: application/zip } }
+        "206":
+          description: the rest of the archive
+          headers:
+            Content-Length: { required: true, schema: { type: integer } }
+            Content-Range: { required: true, schema: { type: string } }
+            ETag: { required: true, schema: { type: string } }
+            Repr-Digest: { required: true, schema: { type: string } }
+          content:
+            application/zip: { schema: { type: string, contentMediaType: application/zip } }
+        default: { $ref: "#/components/responses/Error" }
+  /save:
+    post:
+      operationId: save
+      summary: The client saved the finished module
+      description: "Emits a `saved` event. 409 not_ready before there is an archive."
+      parameters: [ { $ref: "#/components/parameters/Subject" } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [exercise_id]
+              properties:
+                exercise_id: { type: string }
+      responses:
+        "202": { description: taken }
+        default: { $ref: "#/components/responses/Error" }
+  /save_failed:
+    post:
+      operationId: saveFailed
+      summary: The client could not save the finished module
+      description: "Emits a `save_failed` event with the same fields. 409 not_ready before there is an archive."
+      parameters: [ { $ref: "#/components/parameters/Subject" } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SaveFailure" }
+      responses:
+        "202": { description: taken }
+        default: { $ref: "#/components/responses/Error" }
+components:
+  securitySchemes:
+    mutualTLS: { type: mutualTLS }
+  parameters:
+    Subject:
+      name: X-Cib-Subject
+      in: header
+      required: true
+      schema: { type: string }
+      description: the opaque pseudonym the chat was opened with
+    ArchiveFormat:
+      name: X-Cib-Archive-Format
+      in: header
+      required: true
+      schema: { type: string }
+      description: the name and version of the archive format
+    ContentDigest:
+      name: Content-Digest
+      in: header
+      required: true
+      schema: { type: string }
+      description: "RFC 9530, sha-256=:<base64>:"
+  responses:
+    Error:
+      description: an error
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        message: { type: string }
+        context: { type: object }
+    SaveFailure:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, description: a stable code of the client }
+        message: { type: string }
+        context: { type: object }
+    Subject:
+      type: object
+      description: what a step or a log line is about
+      required: [kind, name]
+      properties:
+        kind: { enum: [device, task] }
+        name: { type: string }
+        variant: { type: integer, minimum: 1, description: absent when the module has one variant }
+    Event:
+      type: object
+      required: [type]
+      properties:
+        type: { type: string }
+      oneOf:
+        - title: status
+          required: [status]
+          properties:
+            type: { const: status }
+            status: { enum: [loading, talking, ready, working, done, failed, stopped, closed] }
+            expires_at: { type: string, format: date-time }
+        - title: message
+          required: [id, role, text]
+          properties:
+            type: { const: message }
+            id: { type: string }
+            role: { enum: [user, assistant] }
+            text: { type: string }
+            code: { type: string, description: "stable code, so a client can show the message in its language" }
+        - title: delta
+          required: [id, text]
+          properties:
+            type: { const: delta }
+            id: { type: string }
+            text: { type: string }
+        - title: message_end
+          required: [id]
+          properties:
+            type: { const: message_end }
+            id: { type: string }
+        - title: spec
+          description: the module as it is understood so far
+          properties:
+            type: { const: spec }
+            name: { type: string }
+            story: { type: string }
+            kind: { type: string }
+            category: { type: string }
+            difficulty: { type: string }
+            tags: { type: array, items: { type: string } }
+            tasks:
+              type: array
+              items:
+                type: object
+                required: [kind, name]
+                properties:
+                  kind: { enum: [theory, practice] }
+                  name: { type: string }
+                  answer: { type: string }
+                  difficulty: { type: string }
+                  needs: { type: array, items: { enum: [machine, files] } }
+        - title: plan
+          required: [steps]
+          properties:
+            type: { const: plan }
+            steps: { type: array, items: { type: string } }
+        - title: step
+          description: |
+            A stage of the work. Keys in use: author, build, provision, configure, snapshot, exploit, test, solve, grade,
+            archive; a client shows a key it does not know as it is. There are no percentages.
+          required: [key, status, at]
+          properties:
+            type: { const: step }
+            key: { type: string }
+            status: { enum: [pending, queued, running, done, error, skipped] }
+            at: { type: integer }
+            error: { type: string }
+            code: { type: string }
+            attempt: { type: integer }
+            attempts: { type: integer }
+            reason: { type: string }
+            subject: { $ref: "#/components/schemas/Subject" }
+        - title: log
+          required: [key, line]
+          properties:
+            type: { const: log }
+            key: { type: string }
+            line: { type: string }
+            subject: { $ref: "#/components/schemas/Subject" }
+        - title: run
+          required: [run, total]
+          properties:
+            type: { const: run }
+            run: { type: integer }
+            total: { type: integer }
+            verdict: { type: string }
+            actions: { type: integer }
+        - title: action
+          description: with key, a tool call within a stage; without key, one action of a test run
+          required: [n, summary]
+          properties:
+            type: { const: action }
+            key: { type: string }
+            run: { type: integer }
+            "n": { type: integer }
+            tool: { type: string }
+            summary: { type: string }
+            status: { enum: [running, done, failed] }
+            at: { type: integer }
+            dead_end: { type: boolean }
+            thought: { type: string }
+        - title: measure
+          required: [runs, solved]
+          properties:
+            type: { const: measure }
+            runs: { type: integer }
+            solved: { type: integer }
+            actions_median: { type: [number, "null"] }
+            band: { type: string }
+            calibrated: { type: boolean }
+            ai_trivial: { type: boolean }
+            solver_version: { type: string }
+            excluded: { type: integer }
+        - title: archive
+          required: [name, size]
+          properties:
+            type: { const: archive }
+            name: { type: string }
+            size: { type: integer }
+        - title: attachments
+          required: [files]
+          properties:
+            type: { const: attachments }
+            files:
+              type: array
+              items:
+                type: object
+                required: [id, name, size]
+                properties:
+                  id: { type: string }
+                  name: { type: string }
+                  size: { type: integer }
+        - title: saved
+          required: [exercise_id]
+          properties:
+            type: { const: saved }
+            exercise_id: { type: string }
+        - title: save_failed
+          required: [code]
+          properties:
+            type: { const: save_failed }
+            code: { type: string }
+            message: { type: string }
+            context: { type: object }
+        - title: error
+          required: [message]
+          properties:
+            type: { const: error }
+            message: { type: string }
+            code: { type: string }

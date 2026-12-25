@@ -1,0 +1,169 @@
+// The controller of Cyber Brain: how a platform gets its client certificate and opens, wakes and closes chats.
+//
+// The platform is the client, Cyber Brain is the server. A chat itself is not here: every answer about a chat carries the
+// address that serves it, and the chat is spoken to at that address over HTTP and SSE (api/chat.openapi.yaml). The client
+// takes the address from the answer, every time; it never derives it from the address of the controller.
+//
+// TRANSPORT. TLS 1.3. Enroll authenticates the server only; every other call also requires the client certificate
+// that Enroll gave. The tenant is the Common Name of that certificate; it is never sent in a message.
+//
+// REVOCATION is of a client (a tenant), not of one certificate, and it is the controller's: it refuses Renew, OpenChat and
+// WakeChat of a revoked client and closes its chats. A chat address promises nothing about it.
+//
+// SUBJECT. An opaque, stable pseudonym of the person the client acts for. A chat belongs to (tenant, subject); for anybody
+// else it does not exist.
+//
+// ERRORS (status codes):
+//   INVALID_ARGUMENT   a missing or malformed field
+//   UNAUTHENTICATED    no certificate, or one that cannot be verified; a refused enrollment token
+//   PERMISSION_DENIED  the client is revoked, or renewal was asked for another key
+//   NOT_FOUND          no such chat for this tenant and subject (also one that is over). A chat address cannot tell a
+//                      sleeping chat from a removed one; this answer of WakeChat does
+//   RESOURCE_EXHAUSTED a limit is reached. A google.rpc.ErrorInfo in the details of the status says which by its reason, so
+//                      that a client shows a text of its own; repeating the call does not help until something changes:
+//                        TOO_MANY_CHATS  the subject has as many chats as one may have, the sleeping ones too
+//                                        (metadata "limit"); one has to be closed
+//                        TOO_MANY_AWAKE  as many chats of the subject are awake as may be at once (metadata "limit");
+//                                        one has to be closed or to fall asleep
+//                        DISK_FULL       there is no room for another chat of anybody
+//                      A server may add reasons. Without one it is a limit on the calls: retry later
+//   UNAVAILABLE        nothing can serve the call now (for example no free worker yet); retry. Starting a worker takes
+//                      time, so a client waits for OpenChat and WakeChat by time (minutes), not by a number of tries
+//
+// REPEATS. A client may repeat every call but Enroll after UNAVAILABLE or a lost connection.
+//
+// VERSIONING. A new field, message or method is a compatible change. A change that breaks a caller is a new package.
+//
+// STATISTICS of creating modules are a service of their own at the same address (statistics.proto).
+
+syntax = "proto3";
+
+package cybericebox.brain.v2;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/cybericebox/cyber-brain-api/gen/cybericebox/brain/v2;brainv2";
+
+service Controller {
+  // Enroll exchanges a one-time token and a certificate request for a client certificate. The token is used up by a
+  // success, so the call is not repeated: a lost answer needs a new token.
+  rpc Enroll(EnrollRequest) returns (EnrollResponse);
+
+  // Renew gives a new certificate for the same tenant and the same key as the one presented. A certificate lives 30 days;
+  // a client renews once two thirds of its lifetime have passed.
+  rpc Renew(RenewRequest) returns (RenewResponse);
+
+  // OpenChat starts a chat of the subject. Repeating it with the same request_id returns the chat already opened.
+  rpc OpenChat(OpenChatRequest) returns (OpenChatResponse);
+
+  // WakeChat brings back a chat that sleeps and says where it is served now. For a chat that is awake it only answers the
+  // address.
+  rpc WakeChat(WakeChatRequest) returns (WakeChatResponse);
+
+  // CloseChat ends a chat. NOT_FOUND means there is nothing left to end.
+  rpc CloseChat(CloseChatRequest) returns (CloseChatResponse);
+
+  // ListChats gives the chats of the subject, the one used last first, also those that sleep. It wakes none.
+  rpc ListChats(ListChatsRequest) returns (ListChatsResponse);
+
+  // ListIdeas suggests modules an author could start from. It needs no chat, the set is the same for everybody, and an
+  // empty answer is normal.
+  rpc ListIdeas(ListIdeasRequest) returns (ListIdeasResponse);
+}
+
+// Certificate is a client certificate and the certificates to verify the server with.
+message Certificate {
+  // PEM of the client certificate, the leaf first. Its lifetime is read from the certificate itself.
+  string certificate_pem = 1;
+  // One or several PEM certificates that verify the controller and the chat addresses; the client pins them. Nothing
+  // says that the client certificate is signed by one of them.
+  string ca_pem = 2;
+}
+
+message EnrollRequest {
+  string token = 1;
+  // PEM certificate request. Its subject is ignored: the server names the tenant.
+  string csr_pem = 2;
+}
+
+message EnrollResponse {
+  Certificate certificate = 1;
+}
+
+message RenewRequest {
+  // PEM certificate request signed with the key of the presented certificate.
+  string csr_pem = 1;
+}
+
+message RenewResponse {
+  Certificate certificate = 1;
+}
+
+// Chat is where a chat is served.
+message Chat {
+  // Opaque; letters, digits and "._~-", at most 128 characters.
+  string chat_id = 1;
+  // host:port of the HTTPS server of this chat. Its certificate is verified against the pinned CA, for that host.
+  string address = 2;
+  // When the chat is removed for good, with everything said in it, unless it is used before. Every use moves it; a client
+  // that warns the author asks ListChats for the date of now.
+  google.protobuf.Timestamp remove_at = 3;
+}
+
+message OpenChatRequest {
+  string subject = 1;
+  // Chosen by the client, unique for every chat it means to open (a UUID).
+  string request_id = 2;
+  // The chat edits an existing module: it stays "loading" and takes no message until the source was put.
+  bool with_source = 3;
+}
+
+message OpenChatResponse {
+  Chat chat = 1;
+}
+
+message WakeChatRequest {
+  string subject = 1;
+  string chat_id = 2;
+}
+
+message WakeChatResponse {
+  Chat chat = 1;
+}
+
+message CloseChatRequest {
+  string subject = 1;
+  string chat_id = 2;
+}
+
+message CloseChatResponse {}
+
+message ListChatsRequest {
+  string subject = 1;
+}
+
+message ChatSummary {
+  Chat chat = 1;
+  google.protobuf.Timestamp opened_at = 2;
+  // When it was last used.
+  google.protobuf.Timestamp active_at = 3;
+  // It is awake and counts against that limit; false for one that sleeps.
+  bool awake = 4;
+}
+
+message ListChatsResponse {
+  repeated ChatSummary chats = 1;
+}
+
+message ListIdeasRequest {}
+
+message Idea {
+  string id = 1;
+  string title = 2;
+  string text = 3;
+  string kind = 4;
+}
+
+message ListIdeasResponse {
+  repeated Idea ideas = 1;
+}

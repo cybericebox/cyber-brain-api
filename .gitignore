@@ -1,0 +1,6 @@
+# Local agent instructions are never tracked.
+AGENTS.md
+CLAUDE.md
+.DS_Store
+/bin/
+coverage.out

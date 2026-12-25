@@ -1,0 +1,128 @@
+// What creating modules took: how much the models were used, how long the stages lasted, how it ended. Counts only: no
+// text of a chat or of a module, no names in it, no person, no prices.
+//
+// The client asks, Cyber Brain never calls. It serves the calls of the controller's address, with the same certificate,
+// errors and repeats (controller.proto). A client sees the events of its own chats.
+
+syntax = "proto3";
+
+package cybericebox.brain.v2;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/cybericebox/cyber-brain-api/gen/cybericebox/brain/v2;brainv2";
+
+service CreationStatistics {
+  // ListCreationEvents gives the events after a mark, in the order they arrived. The client stores the events and the new
+  // mark together; the same mark gives the same events again, so nothing is lost or counted twice.
+  //
+  // Events are kept for a limited time (gap). One arrives some time after it happened, at the latest when its chat goes to
+  // sleep or ends.
+  rpc ListCreationEvents(ListCreationEventsRequest) returns (ListCreationEventsResponse);
+}
+
+message ListCreationEventsRequest {
+  // next of the last answer; empty from the start.
+  string after = 1;
+  // At most this many events; 0 leaves it to the server, which never gives more than 1000.
+  int32 limit = 2;
+}
+
+message ListCreationEventsResponse {
+  repeated CreationEvent events = 1;
+  // The mark to go on from. Opaque. It is also set when there are no events.
+  string next = 2;
+  // There are more events already.
+  bool more = 3;
+  // Events between the mark and the first one here are not kept any more.
+  bool gap = 4;
+}
+
+message CreationEvent {
+  string chat_id = 1;
+  // From 1 within a chat, without gaps; (chat_id, seq) names an event for good.
+  uint64 seq = 2;
+  google.protobuf.Timestamp at = 3;
+  // The build of Cyber Brain and the prompts it worked with, to compare one version with another. Opaque.
+  string brain_version = 4;
+  string prompt_version = 5;
+
+  // A client ignores an event of a kind it does not know.
+  oneof event {
+    ModelCall model_call = 10;
+    Stage stage = 11;
+    ModuleAgreed module_agreed = 12;
+    ModuleBuilt module_built = 13;
+    ModuleSaved module_saved = 14;
+    ModuleNotSaved module_not_saved = 15;
+    EventsLost events_lost = 16;
+  }
+}
+
+enum Outcome {
+  OUTCOME_UNSPECIFIED = 0;
+  OUTCOME_OK = 1;
+  OUTCOME_FAILED = 2;
+  // Stopped by the author, or by the end of the chat.
+  OUTCOME_CANCELLED = 3;
+}
+
+// ModelCall is one request to a model.
+message ModelCall {
+  // conversation, format (the model asked for a part of the format description), repair (it corrects its module) or device
+  // (it writes the image of a machine). A server may add more.
+  string purpose = 1;
+  // The role the model was called in, and the model that answered.
+  string seat = 2;
+  string model = 3;
+  // Absent when the endpoint did not say, for example when the answer broke off.
+  optional int64 input_tokens = 4;
+  optional int64 output_tokens = 5;
+  int64 duration_ms = 6;
+  Outcome outcome = 7;
+  // How often the request was sent until it was answered or given up; from 1.
+  int32 attempts = 8;
+}
+
+// Stage is one finished stage of a build.
+message Stage {
+  // The key of the stage as in the step events of the chat.
+  string key = 1;
+  int64 duration_ms = 2;
+  Outcome outcome = 3;
+  // A stable code of the failure, when there is one.
+  string error_code = 4;
+}
+
+// ModuleAgreed: the conversation settled on a module. A chat may settle several times.
+message ModuleAgreed {
+  // How often the model had to correct it before it could be read.
+  int32 repairs = 1;
+  // It is taken as a draft: problems that keep it from being published remain.
+  bool draft = 2;
+  // It changes an existing module.
+  bool edit = 3;
+  int32 theory_tasks = 4;
+  int32 practice_tasks = 5;
+  int32 variants = 6;
+  // Over all variants; to_build are the ones whose image Cyber Brain makes.
+  int32 devices = 7;
+  int32 devices_to_build = 8;
+}
+
+// ModuleBuilt: the archive is finished.
+message ModuleBuilt {
+  int32 images = 1;
+  int64 archive_bytes = 2;
+}
+
+// ModuleSaved: the client said it saved the module.
+message ModuleSaved {}
+
+// ModuleNotSaved: the client said it could not, with its own code.
+message ModuleNotSaved {
+  string code = 1;
+}
+
+// EventsLost: the chat ended without its last events; how many is not known. It is the last event of the chat.
+message EventsLost {}

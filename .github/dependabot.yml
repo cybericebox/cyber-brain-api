@@ -1,0 +1,45 @@
+# Version updates: weekly, Monday 07:00 Kyiv time. Patch and minor updates are grouped (one pull request per
+# ecosystem and kind); majors come as separate pull requests. Security updates of an ecosystem arrive as one pull request.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: Europe/Kyiv
+    open-pull-requests-limit: 5
+    groups:
+      gomod-patch:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [patch]
+      gomod-minor:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor]
+      gomod-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: Europe/Kyiv
+    open-pull-requests-limit: 3
+    groups:
+      github-actions-patch:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [patch]
+      github-actions-minor:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor]
+      github-actions-security:
+        applies-to: security-updates
+        patterns: ["*"]

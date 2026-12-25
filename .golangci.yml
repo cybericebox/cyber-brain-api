@@ -1,0 +1,13 @@
+version: "2"
+run:
+  allow-parallel-runners: true
+linters:
+  default: standard
+  enable:
+    - misspell
+    - unconvert
+    - unparam
+formatters:
+  enable:
+    - gofmt
+    - goimports
