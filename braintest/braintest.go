@@ -61,6 +61,13 @@ type Brain struct {
 	drop      chan struct{} // closed to end every event stream
 	wakeDelay time.Duration
 	cuts      []int64 // the next archive answers break off after that many bytes
+
+	inferenceDefault  *brainv2.Inference
+	inferenceSet      *brainv2.Inference // by the client
+	inferenceKey      string
+	inferenceRevision int
+	inferenceProblems map[string]brainv2.InferenceProblem
+	inferenceOffered  []string
 }
 
 // Chat is what the fake knows of one chat.
@@ -96,6 +103,9 @@ type fakeChat struct {
 func Start(tb testing.TB) *Brain {
 	tb.Helper()
 	b := &Brain{Token: rand.Text(), lifetime: 30 * 24 * time.Hour, chats: map[string]*fakeChat{}, requests: map[string]string{}, drop: make(chan struct{})}
+	b.inferenceDefault = &brainv2.Inference{
+		Protocol: brainv2.InferenceProtocol_INFERENCE_PROTOCOL_OPENAI, BaseUrl: "https://models.example.com/v1", KeySet: true, Model: "default-model",
+	}
 	if err := b.makeCA(); err != nil {
 		tb.Fatalf("braintest: %v", err)
 	}
@@ -107,6 +117,7 @@ func Start(tb testing.TB) *Brain {
 	server := grpc.NewServer(grpc.Creds(credentials.NewTLS(b.tlsConfig(tls.VerifyClientCertIfGiven))))
 	brainv2.RegisterControllerServer(server, &controller{b: b})
 	brainv2.RegisterCreationStatisticsServer(server, &statistics{controller: controller{b: b}})
+	brainv2.RegisterInferenceSettingsServer(server, &inference{controller: controller{b: b}})
 	go func() { _ = server.Serve(listener) }()
 	tb.Cleanup(func() {
 		server.Stop()

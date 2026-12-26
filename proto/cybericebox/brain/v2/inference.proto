@@ -1,0 +1,161 @@
+// Where Cyber Brain takes its models from. A client may set it for its own chats; without that the default of the
+// installation works. The setting belongs to the tenant of the client certificate.
+//
+// It serves the calls of the controller's address, with the same certificate, errors and repeats (controller.proto). A
+// server without this service answers UNIMPLEMENTED: only its default works.
+//
+// THE ACCESS KEY is only ever written. No answer and no error holds it.
+//
+// WHEN IT WORKS. A request to a model that has begun ends with the setting it began with; the next one takes the new
+// setting, also within the same build. Chats that are awake learn of a change within some seconds.
+//
+// ERRORS besides those of the controller:
+//   ABORTED              the setting is not the one of if_revision any more: read it again
+//   FAILED_PRECONDITION  this installation cannot keep a setting (changeable of GetInference)
+// INVALID_ARGUMENT carries a google.rpc.ErrorInfo whose reason says what is wrong
+// with a setting, so that a client shows a text of its own at the right field:
+//   PROTOCOL_REQUIRED, ADDRESS_REQUIRED, MODEL_REQUIRED   a first setting needs all three
+//   ADDRESS_INVALID      not an address of a server: https://host or https://host/path, on port 443
+//   ADDRESS_NOT_ALLOWED  not a public address
+//   KEY_REQUIRED         the address or the protocol changes, so the key has to be given again, an empty one too: a stored key
+//                        never goes to another server
+//   KEY_INVALID          not a key: it has characters a key cannot have
+//   ROLE_UNKNOWN         a model for a role this server does not know (metadata "role")
+
+syntax = "proto3";
+
+package cybericebox.brain.v2;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/cybericebox/cyber-brain-api/gen/cybericebox/brain/v2;brainv2";
+
+service InferenceSettings {
+  // GetInference gives the setting that works now.
+  rpc GetInference(GetInferenceRequest) returns (GetInferenceResponse);
+
+  // SetInference changes the fields that are given and keeps the others. It does not try the setting out: CheckInference
+  // does.
+  rpc SetInference(SetInferenceRequest) returns (SetInferenceResponse);
+
+  // ResetInference removes the setting of the client with its key; the default works again.
+  rpc ResetInference(ResetInferenceRequest) returns (ResetInferenceResponse);
+
+  // CheckInference tries a change out without keeping it: one short request to every model, which the provider may charge.
+  // Without a change it tries what works now. It may take a minute and is not repeated by itself.
+  rpc CheckInference(CheckInferenceRequest) returns (CheckInferenceResponse);
+}
+
+enum InferenceProtocol {
+  INFERENCE_PROTOCOL_UNSPECIFIED = 0;
+  // POST {base_url}/chat/completions; also what most servers of open models speak.
+  INFERENCE_PROTOCOL_OPENAI = 1;
+  // POST {base_url}/v1/messages.
+  INFERENCE_PROTOCOL_ANTHROPIC = 2;
+}
+
+enum InferenceSource {
+  INFERENCE_SOURCE_UNSPECIFIED = 0;
+  // Nothing is set, not even a default: chats cannot answer.
+  INFERENCE_SOURCE_NONE = 1;
+  // The default of the installation.
+  INFERENCE_SOURCE_DEFAULT = 2;
+  // Set by the client.
+  INFERENCE_SOURCE_CLIENT = 3;
+}
+
+message Inference {
+  InferenceSource source = 1;
+  InferenceProtocol protocol = 2;
+  string base_url = 3;
+  // An access key is stored.
+  bool key_set = 4;
+  // The model of every role without one of its own.
+  string model = 5;
+  // Models of single roles, by the name of the role.
+  map<string, string> role_models = 6;
+  // What the client called this setting; for the client alone.
+  string preset = 7;
+  // Another one after every change. Opaque.
+  string revision = 8;
+  // When the client changed it; absent for a default.
+  google.protobuf.Timestamp updated_at = 9;
+  // The roles this server knows, for example "conversation" and "machines".
+  repeated string roles = 10;
+  // The client can change it.
+  bool changeable = 11;
+}
+
+// InferenceChange has the fields to change. One that is absent stays as it is.
+message InferenceChange {
+  optional InferenceProtocol protocol = 1;
+  optional string base_url = 2;
+  // Empty: the server wants no key.
+  optional string access_key = 3 [debug_redact = true];
+  optional string model = 4;
+  // Takes the place of all models of single roles; without entries there are none.
+  RoleModels role_models = 5;
+  // At most 64 characters.
+  optional string preset = 6;
+}
+
+message RoleModels {
+  map<string, string> models = 1;
+}
+
+message GetInferenceRequest {}
+
+message GetInferenceResponse {
+  Inference inference = 1;
+}
+
+message SetInferenceRequest {
+  InferenceChange change = 1;
+  // Only when the setting still has this revision; empty: whatever it is now.
+  string if_revision = 2;
+}
+
+message SetInferenceResponse {
+  Inference inference = 1;
+}
+
+message ResetInferenceRequest {
+  string if_revision = 1;
+}
+
+message ResetInferenceResponse {
+  Inference inference = 1;
+}
+
+message CheckInferenceRequest {
+  InferenceChange change = 1;
+}
+
+enum InferenceProblem {
+  // The model answered.
+  INFERENCE_PROBLEM_UNSPECIFIED = 0;
+  // No connection, or no answer in time.
+  INFERENCE_PROBLEM_UNREACHABLE = 1;
+  // The certificate of the server cannot be verified.
+  INFERENCE_PROBLEM_CERTIFICATE = 2;
+  INFERENCE_PROBLEM_KEY_REFUSED = 3;
+  INFERENCE_PROBLEM_MODEL_UNKNOWN = 4;
+  // A limit of the provider or an empty balance.
+  INFERENCE_PROBLEM_LIMIT = 5;
+  // The server answers, but not in this protocol: a wrong address or protocol.
+  INFERENCE_PROBLEM_NOT_UNDERSTOOD = 6;
+  // The server says that it has a failure of its own.
+  INFERENCE_PROBLEM_SERVER_FAILED = 7;
+}
+
+message ModelCheck {
+  string model = 1;
+  InferenceProblem problem = 2;
+}
+
+message CheckInferenceResponse {
+  // One for every different model of the setting.
+  repeated ModelCheck checks = 1;
+  // The models the server says it has; empty when it does not say.
+  repeated string offered_models = 2;
+}

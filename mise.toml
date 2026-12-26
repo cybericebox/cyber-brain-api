@@ -17,14 +17,14 @@ GOWORK = "off"
 
 [tasks.generate]
 description = "Regenerate the Go code of the gRPC contract"
-run = "protoc --proto_path=proto --go_out=gen --go_opt=paths=source_relative --go-grpc_out=gen --go-grpc_opt=paths=source_relative cybericebox/brain/v2/controller.proto cybericebox/brain/v2/statistics.proto"
+run = "protoc --proto_path=proto --go_out=gen --go_opt=paths=source_relative --go-grpc_out=gen --go-grpc_opt=paths=source_relative cybericebox/brain/v2/controller.proto cybericebox/brain/v2/inference.proto cybericebox/brain/v2/statistics.proto"
 
 [tasks.generate-check]
 description = "Fail when the committed Go code differs from a fresh generation"
 run = '''
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-protoc --proto_path=proto --go_out="$tmp" --go_opt=paths=source_relative --go-grpc_out="$tmp" --go-grpc_opt=paths=source_relative cybericebox/brain/v2/controller.proto cybericebox/brain/v2/statistics.proto
+protoc --proto_path=proto --go_out="$tmp" --go_opt=paths=source_relative --go-grpc_out="$tmp" --go-grpc_opt=paths=source_relative cybericebox/brain/v2/controller.proto cybericebox/brain/v2/inference.proto cybericebox/brain/v2/statistics.proto
 if ! diff -ru gen "$tmp"; then
   echo "gen/ is stale: run 'mise run generate' and commit the result" >&2
   exit 1

@@ -18,7 +18,7 @@ It is an ordinary Go module (Go 1.26 or newer). Import the packages you need:
 | `github.com/cybericebox/cyber-brain-api/chat` | to read the events and to tell errors apart |
 | `github.com/cybericebox/cyber-brain-api/braintest` | in your tests: a fake Cyber Brain on loopback |
 
-`gen/cybericebox/brain/v2` is the generated gRPC code. You meet its types only in `ListIdeas` and `ListCreationEvents`.
+`gen/cybericebox/brain/v2` is the generated gRPC code. You meet its types only in `ListIdeas`, `ListCreationEvents` and the calls about the source of the models.
 
 ## From the token to the archive
 
@@ -290,6 +290,37 @@ if err = ch.PutSource(ctx, source); err != nil {
 return ch.Send(ctx, "Add a second task about sessions", "")
 ```
 
+## Where the models come from
+
+Cyber Brain takes its models from the default of its installation. A client may name another server for all its chats: a protocol (OpenAI or Anthropic), a public https address, an access key and the models.
+
+```go
+current, err := c.Inference(ctx) // what works now; never the key
+if err != nil {
+	return err
+}
+protocol, key := brainv2.InferenceProtocol_INFERENCE_PROTOCOL_ANTHROPIC, client.AccessKey(accessKey)
+change := client.InferenceChange{
+	Protocol: &protocol, BaseURL: new("https://models.example.com"), AccessKey: &key, Model: new("large-model"),
+}
+tried, err := c.CheckInference(ctx, change) // one short request to every model
+if err != nil {
+	return err // client.InferenceReasonOf says which field is wrong
+}
+for _, check := range tried.GetChecks() {
+	if check.GetProblem() != 0 {
+		return fmt.Errorf("%s: %s", check.GetModel(), check.GetProblem())
+	}
+}
+_, err = c.SetInference(ctx, change, current.GetRevision())
+return err // chat.ErrConflict: somebody else changed it meanwhile
+```
+
+- The access key is only written. A new address or protocol needs it again, so a stored key never goes to another server.
+- A field you leave out stays as it is: change the key or the models alone. `ResetInference` goes back to the default.
+- The change works within some seconds, also in chats that are open. An answer that has begun ends as it began.
+- A server without this setting answers `codes.Unimplemented` (`status.Code(err)`).
+
 ## Errors
 
 Compare with `errors.Is`. Calls that may succeed when repeated were already repeated with backoff before you see the error.
@@ -380,6 +411,7 @@ func TestYourCode(t *testing.T) {
 | File | What it describes |
 |---|---|
 | [controller.proto](proto/cybericebox/brain/v2/controller.proto) | gRPC: certificates, opening, waking and closing chats |
+| [inference.proto](proto/cybericebox/brain/v2/inference.proto) | gRPC, the same address: where the models come from |
 | [statistics.proto](proto/cybericebox/brain/v2/statistics.proto) | gRPC, the same address: what creating modules took, in counts |
 | [chat.openapi.yaml](api/chat.openapi.yaml) | HTTP and server-sent events: one chat, at the address the controller answered |
 
