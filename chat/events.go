@@ -185,9 +185,14 @@ type (
 	}
 	Failure struct {
 		Message string `json:"message"`
-		Code    string `json:"code,omitempty"`
+		// Code is stable, for example FailureInferenceNotSet; empty when there is nothing special to say.
+		Code string `json:"code,omitempty"`
 	}
 )
+
+// FailureInferenceNotSet is the Code of a Failure when nobody has said where the models come from: the author can only
+// wait until it is set (InferenceSettings).
+const FailureInferenceNotSet = "inference_not_set"
 
 // NewEvent makes an event of a payload: its JSON object with "type" added. It is for servers and fakes.
 func NewEvent(seq uint64, t Type, payload any) (Event, error) {

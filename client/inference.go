@@ -117,6 +117,8 @@ const (
 	InferenceAddressNotAllowed InferenceReason = "ADDRESS_NOT_ALLOWED"
 	InferenceKeyRequired       InferenceReason = "KEY_REQUIRED"
 	InferenceKeyInvalid        InferenceReason = "KEY_INVALID"
+	InferenceModelInvalid      InferenceReason = "MODEL_INVALID"
+	InferencePresetInvalid     InferenceReason = "PRESET_INVALID"
 	InferenceRoleUnknown       InferenceReason = "ROLE_UNKNOWN"
 )
 
