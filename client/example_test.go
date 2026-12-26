@@ -10,6 +10,7 @@ import (
 
 	"github.com/cybericebox/cyber-brain-api/chat"
 	"github.com/cybericebox/cyber-brain-api/client"
+	brainv2 "github.com/cybericebox/cyber-brain-api/gen/cybericebox/brain/v2"
 )
 
 // These examples need a Cyber Brain, so they are compiled and not run. The program of examples/module, which has the same
@@ -121,4 +122,30 @@ func ExampleLimitOf() {
 		}
 	}
 	_ = open
+}
+
+// Take the models from a server of your own choice.
+func ExampleClient_SetInference() {
+	choose := func(ctx context.Context, c *client.Client, accessKey string) error {
+		current, err := c.Inference(ctx) // what works now; never the key
+		if err != nil {
+			return err
+		}
+		protocol, key := brainv2.InferenceProtocol_INFERENCE_PROTOCOL_ANTHROPIC, client.AccessKey(accessKey)
+		change := client.InferenceChange{
+			Protocol: &protocol, BaseURL: new("https://models.example.com"), AccessKey: &key, Model: new("large-model"),
+		}
+		tried, err := c.CheckInference(ctx, change) // one short request to every model
+		if err != nil {
+			return err // client.InferenceReasonOf says which field is wrong
+		}
+		for _, check := range tried.GetChecks() {
+			if check.GetProblem() != 0 {
+				return fmt.Errorf("%s: %s", check.GetModel(), check.GetProblem())
+			}
+		}
+		_, err = c.SetInference(ctx, change, current.GetRevision())
+		return err // chat.ErrConflict: somebody else changed it meanwhile
+	}
+	_ = choose
 }

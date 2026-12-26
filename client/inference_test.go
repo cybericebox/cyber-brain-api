@@ -1,0 +1,110 @@
+package client_test
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	"github.com/cybericebox/cyber-brain-api/chat"
+	"github.com/cybericebox/cyber-brain-api/client"
+	brainv2 "github.com/cybericebox/cyber-brain-api/gen/cybericebox/brain/v2"
+)
+
+func TestTheSourceOfTheModels(t *testing.T) {
+	brain, c := connect(t)
+	ctx := testContext(t)
+	now, err := c.Inference(ctx)
+	must(t, err)
+	if now.GetSource() != brainv2.InferenceSource_INFERENCE_SOURCE_DEFAULT || now.GetModel() != "default-model" || !now.GetChangeable() {
+		t.Fatalf("at the start: %v", now)
+	}
+
+	anthropic := brainv2.InferenceProtocol_INFERENCE_PROTOCOL_ANTHROPIC
+	first := client.InferenceChange{
+		Protocol: &anthropic, BaseURL: new("https://models.example.org"), AccessKey: new(client.AccessKey("a-secret")), Model: new("big"),
+		RoleModels: map[string]string{"machines": "small"}, Preset: new("my-provider"),
+	}
+	set, err := c.SetInference(ctx, first, now.GetRevision())
+	must(t, err)
+	if set.GetSource() != brainv2.InferenceSource_INFERENCE_SOURCE_CLIENT || !set.GetKeySet() || set.GetRoleModels()["machines"] != "small" ||
+		set.GetPreset() != "my-provider" || set.GetRevision() == now.GetRevision() || brain.InferenceKey() != "a-secret" {
+		t.Fatalf("set: %v", set)
+	}
+	if _, err = c.SetInference(ctx, client.InferenceChange{Model: new("x")}, now.GetRevision()); !errors.Is(err, chat.ErrConflict) {
+		t.Fatalf("an old revision: %v", err)
+	}
+
+	// The key and the models change on their own.
+	_, err = c.SetInference(ctx, client.InferenceChange{AccessKey: new(client.AccessKey("another"))}, "")
+	must(t, err)
+	set, err = c.SetInference(ctx, client.InferenceChange{Model: new("bigger"), RoleModels: map[string]string{}}, "")
+	must(t, err)
+	if brain.InferenceKey() != "another" || set.GetModel() != "bigger" || len(set.GetRoleModels()) != 0 || set.GetBaseUrl() != "https://models.example.org" {
+		t.Fatalf("after two changes: %v", set)
+	}
+
+	brain.SetInferenceCheck(map[string]brainv2.InferenceProblem{"typo": brainv2.InferenceProblem_INFERENCE_PROBLEM_MODEL_UNKNOWN}, "bigger", "small")
+	check, err := c.CheckInference(ctx, client.InferenceChange{RoleModels: map[string]string{"machines": "typo"}})
+	must(t, err)
+	if len(check.GetChecks()) != 2 || check.GetChecks()[0].GetProblem() != 0 || check.GetChecks()[1].GetProblem() == 0 || len(check.GetOfferedModels()) != 2 {
+		t.Fatalf("check: %v", check)
+	}
+
+	reset, err := c.ResetInference(ctx, "")
+	must(t, err)
+	if reset.GetSource() != brainv2.InferenceSource_INFERENCE_SOURCE_DEFAULT || brain.InferenceKey() != "" {
+		t.Fatalf("reset: %v", reset)
+	}
+	brain.SetDefaultInference(nil)
+	if now, err = c.Inference(ctx); err != nil || now.GetSource() != brainv2.InferenceSource_INFERENCE_SOURCE_NONE {
+		t.Fatalf("without a default: %v %v", now, err)
+	}
+}
+
+func TestARefusedSourceOfTheModelsSaysWhy(t *testing.T) {
+	_, c := connect(t)
+	ctx := testContext(t)
+	openAI := brainv2.InferenceProtocol_INFERENCE_PROTOCOL_OPENAI
+	key := client.AccessKey("k")
+	good := client.InferenceChange{Protocol: &openAI, BaseURL: new("https://a.example"), AccessKey: &key, Model: new("m")}
+	for want, spoil := range map[client.InferenceReason]func(*client.InferenceChange){
+		client.InferenceProtocolRequired: func(c *client.InferenceChange) { c.Protocol = nil },
+		client.InferenceAddressRequired:  func(c *client.InferenceChange) { c.BaseURL = nil },
+		client.InferenceAddressInvalid:   func(c *client.InferenceChange) { c.BaseURL = new("http://a.example") },
+		client.InferenceModelRequired:    func(c *client.InferenceChange) { c.Model = nil },
+		client.InferenceKeyRequired:      func(c *client.InferenceChange) { c.AccessKey = nil },
+		client.InferenceRoleUnknown:      func(c *client.InferenceChange) { c.RoleModels = map[string]string{"cook": "m"} },
+	} {
+		change := good
+		spoil(&change)
+		_, err := c.SetInference(ctx, change, "")
+		if got := client.InferenceReasonOf(err); got != want || !errors.Is(err, chat.ErrBadRequest) {
+			t.Errorf("%s: %q %v", want, got, err)
+		}
+	}
+	_, err := c.SetInference(ctx, good, "")
+	must(t, err)
+	// The stored key does not go to another server.
+	_, err = c.SetInference(ctx, client.InferenceChange{BaseURL: new("https://b.example")}, "")
+	if client.InferenceReasonOf(err) != client.InferenceKeyRequired {
+		t.Fatalf("a new address without a key: %v", err)
+	}
+	if client.InferenceReasonOf(nil) != "" || client.InferenceReasonOf(status.Error(codes.InvalidArgument, "")) != "" {
+		t.Fatal("a reason out of nothing")
+	}
+}
+
+func TestAnAccessKeyIsNotPrinted(t *testing.T) {
+	change := client.InferenceChange{AccessKey: new(client.AccessKey("a-secret")), Model: new("m")}
+	for _, format := range []string{"%v", "%+v", "%#v", "%s", "%d"} {
+		for _, what := range []any{change, &change, *change.AccessKey} {
+			if out := fmt.Sprintf(format, what); strings.Contains(out, "secret") {
+				t.Errorf("%s: %s", format, out)
+			}
+		}
+	}
+}
