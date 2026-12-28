@@ -57,6 +57,7 @@ type Client struct {
 	conn       *grpc.ClientConn
 	controller brainv2.ControllerClient
 	statistics brainv2.CreationStatisticsClient
+	inference  brainv2.InferenceSettingsClient
 	http       *http.Client
 }
 
@@ -83,7 +84,7 @@ func New(cfg Config) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Client{cfg: cfg, conn: conn, controller: brainv2.NewControllerClient(conn), statistics: brainv2.NewCreationStatisticsClient(conn), http: newHTTPClient(tlsConfig)}, nil
+	return &Client{cfg: cfg, conn: conn, controller: brainv2.NewControllerClient(conn), statistics: brainv2.NewCreationStatisticsClient(conn), inference: brainv2.NewInferenceSettingsClient(conn), http: newHTTPClient(tlsConfig)}, nil
 }
 
 // Close ends the connections and every call on the controller.
@@ -168,6 +169,7 @@ var grpcCodes = map[codes.Code]chat.Code{
 	codes.PermissionDenied: chat.CodeForbidden, codes.NotFound: chat.CodeNotFound,
 	codes.ResourceExhausted: chat.CodeRateLimited, codes.Unavailable: chat.CodeUnavailable,
 	codes.FailedPrecondition: chat.CodeNotReady, codes.Internal: chat.CodeInternal,
+	codes.Aborted: chat.CodeConflict,
 }
 
 // rpcError keeps the gRPC status (status.FromError) and adds the matching sentinel of package chat.
