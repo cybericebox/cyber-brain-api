@@ -22,7 +22,8 @@
 //   KEY_INVALID          not a key: it has characters a key cannot have
 //   MODEL_INVALID        not a name of a model: empty, longer than 200 characters or with control characters
 //   PRESET_INVALID       longer than 64 characters or with control characters
-//   ROLE_UNKNOWN         a model for a role this server does not know (metadata "role")
+//   ROLE_UNKNOWN         a model for a role this server does not know
+// When the reason is about a single role, the metadata "role" has its name.
 
 syntax = "proto3";
 
@@ -86,6 +87,18 @@ message Inference {
   repeated string roles = 10;
   // The client can change it.
   bool changeable = 11;
+  // Servers of single roles, by the name of the role. Such a role takes nothing from the fields above, and is not in
+  // role_models.
+  map<string, RoleServer> role_servers = 12;
+}
+
+// RoleServer is where one role alone has its model.
+message RoleServer {
+  InferenceProtocol protocol = 1;
+  string base_url = 2;
+  // An access key is stored for this role.
+  bool key_set = 3;
+  string model = 4;
 }
 
 // InferenceChange has the fields to change. One that is absent stays as it is.
@@ -99,6 +112,23 @@ message InferenceChange {
   RoleModels role_models = 5;
   // At most 64 characters.
   optional string preset = 6;
+  // Takes the place of the servers of all single roles; without entries there are none. A role that is here and in
+  // role_models is at this server.
+  RoleServers role_servers = 7;
+}
+
+message RoleServers {
+  map<string, RoleServerChange> servers = 1;
+}
+
+// RoleServerChange has a whole server, all fields but the key.
+message RoleServerChange {
+  InferenceProtocol protocol = 1;
+  string base_url = 2;
+  // Absent: the key that is stored for this role stays, which only works with the same address and protocol. Empty: the
+  // server wants no key.
+  optional string access_key = 3 [debug_redact = true];
+  string model = 4;
 }
 
 message RoleModels {
@@ -153,11 +183,13 @@ enum InferenceProblem {
 message ModelCheck {
   string model = 1;
   InferenceProblem problem = 2;
+  // The role whose own server was asked; empty: the server of the setting.
+  string role = 3;
 }
 
 message CheckInferenceResponse {
-  // One for every different model of the setting.
+  // One for every different model of the setting, and one for every role with a server of its own.
   repeated ModelCheck checks = 1;
-  // The models the server says it has; empty when it does not say.
+  // The models the server of the setting says it has; empty when it does not say.
   repeated string offered_models = 2;
 }
