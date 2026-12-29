@@ -65,6 +65,57 @@ func TestTheSourceOfTheModels(t *testing.T) {
 	}
 }
 
+func TestARoleHasAServerOfItsOwn(t *testing.T) {
+	brain, c := connect(t)
+	ctx := testContext(t)
+	openAI, anthropic := brainv2.InferenceProtocol_INFERENCE_PROTOCOL_OPENAI, brainv2.InferenceProtocol_INFERENCE_PROTOCOL_ANTHROPIC
+	small := client.RoleServer{Protocol: openAI, BaseURL: "https://small.example", AccessKey: new(client.AccessKey("small-key")), Model: "small"}
+	set, err := c.SetInference(ctx, client.InferenceChange{
+		Protocol: &anthropic, BaseURL: new("https://big.example"), AccessKey: new(client.AccessKey("big-key")), Model: new("big"),
+		RoleModels: map[string]string{"warmup": "at-the-main-server"}, RoleServers: map[string]client.RoleServer{"warmup": small},
+	}, "")
+	must(t, err)
+	got := set.GetRoleServers()["warmup"]
+	if got.GetBaseUrl() != small.BaseURL || got.GetProtocol() != openAI || got.GetModel() != "small" || !got.GetKeySet() ||
+		len(set.GetRoleModels()) != 0 || brain.InferenceRoleKey("warmup") != "small-key" || brain.InferenceKey() != "big-key" {
+		t.Fatalf("set: %v", set)
+	}
+
+	// The key stays at the same address, and goes to no other.
+	small.AccessKey, small.Model = nil, "typo"
+	change := client.InferenceChange{RoleServers: map[string]client.RoleServer{"warmup": small}}
+	if _, err = c.SetInference(ctx, change, ""); err != nil || brain.InferenceRoleKey("warmup") != "small-key" {
+		t.Fatalf("another model: %v", err)
+	}
+	small.BaseURL = "https://thief.example"
+	change.RoleServers["warmup"] = small
+	_, err = c.SetInference(ctx, change, "")
+	if client.InferenceReasonOf(err) != client.InferenceKeyRequired || client.InferenceRoleOf(err) != "warmup" {
+		t.Fatalf("another address: %v", err)
+	}
+	_, err = c.SetInference(ctx, client.InferenceChange{RoleServers: map[string]client.RoleServer{"cook": small}}, "")
+	if client.InferenceReasonOf(err) != client.InferenceRoleUnknown || client.InferenceRoleOf(err) != "cook" {
+		t.Fatalf("an unknown role: %v", err)
+	}
+
+	brain.SetInferenceCheck(map[string]brainv2.InferenceProblem{"typo": brainv2.InferenceProblem_INFERENCE_PROBLEM_MODEL_UNKNOWN})
+	check, err := c.CheckInference(ctx, client.InferenceChange{})
+	must(t, err)
+	if all := check.GetChecks(); len(all) != 2 || all[0].GetRole() != "" || all[1].GetRole() != "warmup" || all[1].GetProblem() == 0 {
+		t.Fatalf("check: %v", check)
+	}
+
+	// Another change leaves the servers of the roles alone; an empty map removes them.
+	set, err = c.SetInference(ctx, client.InferenceChange{Model: new("bigger")}, "")
+	if err != nil || len(set.GetRoleServers()) != 1 {
+		t.Fatalf("%v %v", set, err)
+	}
+	set, err = c.SetInference(ctx, client.InferenceChange{RoleServers: map[string]client.RoleServer{}}, "")
+	if err != nil || len(set.GetRoleServers()) != 0 || brain.InferenceRoleKey("warmup") != "" {
+		t.Fatalf("%v %v", set, err)
+	}
+}
+
 func TestARefusedSourceOfTheModelsSaysWhy(t *testing.T) {
 	_, c := connect(t)
 	ctx := testContext(t)
@@ -99,9 +150,12 @@ func TestARefusedSourceOfTheModelsSaysWhy(t *testing.T) {
 }
 
 func TestAnAccessKeyIsNotPrinted(t *testing.T) {
-	change := client.InferenceChange{AccessKey: new(client.AccessKey("a-secret")), Model: new("m")}
+	role := client.RoleServer{AccessKey: new(client.AccessKey("a-secret")), Model: "m"}
+	change := client.InferenceChange{
+		AccessKey: new(client.AccessKey("a-secret")), Model: new("m"), RoleServers: map[string]client.RoleServer{"r": role},
+	}
 	for _, format := range []string{"%v", "%+v", "%#v", "%s", "%d"} {
-		for _, what := range []any{change, &change, *change.AccessKey} {
+		for _, what := range []any{change, &change, *change.AccessKey, role, &role} {
 			if out := fmt.Sprintf(format, what); strings.Contains(out, "secret") {
 				t.Errorf("%s: %s", format, out)
 			}

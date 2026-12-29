@@ -36,18 +36,30 @@ type InferenceChange struct {
 	Model *string
 	// RoleModels takes the place of all models of single roles; an empty map removes them.
 	RoleModels map[string]string
+	// RoleServers takes the place of the servers of all single roles; an empty map removes them.
+	RoleServers map[string]RoleServer
 	// Preset is a word of the caller's own, given back as it is.
 	Preset *string
 }
 
+// RoleServer is a server for one role alone.
+type RoleServer struct {
+	Protocol brainv2.InferenceProtocol
+	BaseURL  string
+	// AccessKey nil keeps the key that is stored for the role, which only works with the same address and protocol.
+	AccessKey *AccessKey
+	Model     string
+}
+
+// Format keeps the key out of every way to print a server.
+func (r RoleServer) Format(s fmt.State, _ rune) {
+	_, _ = fmt.Fprintf(s, "{Protocol:%v BaseURL:%s AccessKey:%s Model:%s}", r.Protocol, r.BaseURL, value(r.AccessKey), r.Model)
+}
+
 // Format keeps the key out of every way to print a change.
 func (c InferenceChange) Format(s fmt.State, _ rune) {
-	key := "kept"
-	if c.AccessKey != nil {
-		key = c.AccessKey.String()
-	}
-	_, _ = fmt.Fprintf(s, "{Protocol:%v BaseURL:%s AccessKey:%s Model:%s RoleModels:%v Preset:%s}",
-		value(c.Protocol), value(c.BaseURL), key, value(c.Model), c.RoleModels, value(c.Preset))
+	_, _ = fmt.Fprintf(s, "{Protocol:%v BaseURL:%s AccessKey:%s Model:%s RoleModels:%v RoleServers:%v Preset:%s}",
+		value(c.Protocol), value(c.BaseURL), value(c.AccessKey), value(c.Model), c.RoleModels, c.RoleServers, value(c.Preset))
 }
 
 func value[T any](p *T) string {
@@ -63,6 +75,14 @@ func (c InferenceChange) proto() *brainv2.InferenceChange {
 	}
 	if c.RoleModels != nil {
 		out.RoleModels = &brainv2.RoleModels{Models: c.RoleModels}
+	}
+	if c.RoleServers != nil {
+		out.RoleServers = &brainv2.RoleServers{Servers: map[string]*brainv2.RoleServerChange{}}
+		for role, r := range c.RoleServers {
+			out.RoleServers.Servers[role] = &brainv2.RoleServerChange{
+				Protocol: r.Protocol, BaseUrl: r.BaseURL, AccessKey: (*string)(r.AccessKey), Model: r.Model,
+			}
+		}
 	}
 	return out
 }
@@ -124,14 +144,21 @@ const (
 
 // InferenceReasonOf says why a change was refused, "" for any other error.
 func InferenceReasonOf(err error) InferenceReason {
+	return InferenceReason(refusal(err).GetReason())
+}
+
+// InferenceRoleOf says which role a refused change is wrong for, "" when it is not about a single role.
+func InferenceRoleOf(err error) string { return refusal(err).GetMetadata()["role"] }
+
+func refusal(err error) *errdetails.ErrorInfo {
 	st, ok := status.FromError(err)
 	if !ok || st.Code() != codes.InvalidArgument {
-		return ""
+		return nil
 	}
 	for _, detail := range st.Details() {
 		if info, ok := detail.(*errdetails.ErrorInfo); ok {
-			return InferenceReason(info.GetReason())
+			return info
 		}
 	}
-	return ""
+	return nil
 }

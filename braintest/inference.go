@@ -19,7 +19,7 @@ import (
 )
 
 // Roles are the roles of models the fake knows.
-var Roles = []string{"conversation", "machines"}
+var Roles = []string{"conversation", "machines", "warmup"}
 
 // SetDefaultInference sets the default of the installation; nil: there is none. At the start there is one.
 func (b *Brain) SetDefaultInference(in *brainv2.Inference) {
@@ -33,6 +33,13 @@ func (b *Brain) InferenceKey() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.inferenceKey
+}
+
+// InferenceRoleKey is the access key the client has stored for the server of one role.
+func (b *Brain) InferenceRoleKey(role string) string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.inferenceRoleKeys[role]
 }
 
 // SetInferenceCheck makes CheckInference find these problems, by model, and these offered models. At the start every model
@@ -70,17 +77,60 @@ func (b *Brain) current() *brainv2.Inference {
 	return out
 }
 
-func refuse(reason client.InferenceReason) error {
-	st, err := status.New(codes.InvalidArgument, "the setting is refused").
-		WithDetails(&errdetails.ErrorInfo{Reason: string(reason), Domain: "cyber-brain"})
+func refuse(reason client.InferenceReason, role string) error {
+	info := &errdetails.ErrorInfo{Reason: string(reason), Domain: "cyber-brain"}
+	if role != "" {
+		info.Metadata = map[string]string{"role": role}
+	}
+	st, err := status.New(codes.InvalidArgument, "the setting is refused").WithDetails(info)
 	if err != nil {
 		return err
 	}
 	return st.Err()
 }
 
-// changed is the setting with a change, and its key.
-func (b *Brain) changed(change *brainv2.InferenceChange) (*brainv2.Inference, string, error) {
+// wrong says what is missing in a server; role is empty for the one of the setting.
+func wrong(protocol brainv2.InferenceProtocol, baseURL, model string, noKey bool, role string) error {
+	address, err := url.Parse(baseURL)
+	switch {
+	case protocol == brainv2.InferenceProtocol_INFERENCE_PROTOCOL_UNSPECIFIED:
+		return refuse(client.InferenceProtocolRequired, role)
+	case baseURL == "":
+		return refuse(client.InferenceAddressRequired, role)
+	case err != nil || address.Scheme != "https" || address.Hostname() == "":
+		return refuse(client.InferenceAddressInvalid, role)
+	case model == "":
+		return refuse(client.InferenceModelRequired, role)
+	case noKey:
+		return refuse(client.InferenceKeyRequired, role)
+	}
+	return nil
+}
+
+// changedRoles puts the servers of the single roles in the place of those there are, and gives their keys.
+func (b *Brain) changedRoles(out *brainv2.Inference, servers map[string]*brainv2.RoleServerChange) (map[string]string, error) {
+	next, keys := map[string]*brainv2.RoleServer{}, map[string]string{}
+	for role, r := range servers {
+		old, had := out.GetRoleServers()[role]
+		same := had && old.GetProtocol() == r.GetProtocol() && old.GetBaseUrl() == r.GetBaseUrl()
+		if !slices.Contains(Roles, role) {
+			return nil, refuse(client.InferenceRoleUnknown, role)
+		}
+		if err := wrong(r.GetProtocol(), r.GetBaseUrl(), r.GetModel(), r.AccessKey == nil && !same, role); err != nil {
+			return nil, err
+		}
+		keys[role] = b.inferenceRoleKeys[role]
+		if r.AccessKey != nil {
+			keys[role] = r.GetAccessKey()
+		}
+		next[role] = &brainv2.RoleServer{Protocol: r.GetProtocol(), BaseUrl: r.GetBaseUrl(), Model: r.GetModel(), KeySet: keys[role] != ""}
+	}
+	out.RoleServers = next
+	return keys, nil
+}
+
+// changed is the setting with a change, its key and the keys of the single roles.
+func (b *Brain) changed(change *brainv2.InferenceChange) (*brainv2.Inference, string, map[string]string, error) {
 	out, key := &brainv2.Inference{}, b.inferenceKey
 	if b.inferenceSet != nil {
 		out = proto.CloneOf(b.inferenceSet)
@@ -105,26 +155,26 @@ func (b *Brain) changed(change *brainv2.InferenceChange) (*brainv2.Inference, st
 	if change.AccessKey != nil {
 		key = change.GetAccessKey()
 	}
-	address, err := url.Parse(out.GetBaseUrl())
-	switch {
-	case out.GetProtocol() == brainv2.InferenceProtocol_INFERENCE_PROTOCOL_UNSPECIFIED:
-		return nil, "", refuse(client.InferenceProtocolRequired)
-	case out.GetBaseUrl() == "":
-		return nil, "", refuse(client.InferenceAddressRequired)
-	case err != nil || address.Scheme != "https" || address.Hostname() == "":
-		return nil, "", refuse(client.InferenceAddressInvalid)
-	case out.GetModel() == "":
-		return nil, "", refuse(client.InferenceModelRequired)
-	case moved && change.AccessKey == nil:
-		return nil, "", refuse(client.InferenceKeyRequired)
+	if err := wrong(out.GetProtocol(), out.GetBaseUrl(), out.GetModel(), moved && change.AccessKey == nil, ""); err != nil {
+		return nil, "", nil, err
 	}
 	for role := range out.GetRoleModels() {
 		if !slices.Contains(Roles, role) {
-			return nil, "", refuse(client.InferenceRoleUnknown)
+			return nil, "", nil, refuse(client.InferenceRoleUnknown, role)
 		}
 	}
+	roleKeys := b.inferenceRoleKeys
+	if change.RoleServers != nil {
+		var err error
+		if roleKeys, err = b.changedRoles(out, change.GetRoleServers().GetServers()); err != nil {
+			return nil, "", nil, err
+		}
+	}
+	for role := range out.GetRoleServers() {
+		delete(out.GetRoleModels(), role)
+	}
 	out.Source, out.KeySet = brainv2.InferenceSource_INFERENCE_SOURCE_CLIENT, key != ""
-	return out, key, nil
+	return out, key, roleKeys, nil
 }
 
 func (b *Brain) revisionIs(want string) error {
@@ -152,12 +202,12 @@ func (s *inference) SetInference(ctx context.Context, req *brainv2.SetInferenceR
 	if err := s.b.revisionIs(req.GetIfRevision()); err != nil {
 		return nil, err
 	}
-	next, key, err := s.b.changed(cmp.Or(req.GetChange(), &brainv2.InferenceChange{}))
+	next, key, roleKeys, err := s.b.changed(cmp.Or(req.GetChange(), &brainv2.InferenceChange{}))
 	if err != nil {
 		return nil, err
 	}
 	next.UpdatedAt = timestamppb.Now()
-	s.b.inferenceSet, s.b.inferenceKey = next, key
+	s.b.inferenceSet, s.b.inferenceKey, s.b.inferenceRoleKeys = next, key, roleKeys
 	s.b.inferenceRevision++
 	return &brainv2.SetInferenceResponse{Inference: s.b.current()}, nil
 }
@@ -171,7 +221,7 @@ func (s *inference) ResetInference(ctx context.Context, req *brainv2.ResetInfere
 	if err := s.b.revisionIs(req.GetIfRevision()); err != nil {
 		return nil, err
 	}
-	s.b.inferenceSet, s.b.inferenceKey = nil, ""
+	s.b.inferenceSet, s.b.inferenceKey, s.b.inferenceRoleKeys = nil, "", nil
 	s.b.inferenceRevision++
 	return &brainv2.ResetInferenceResponse{Inference: s.b.current()}, nil
 }
@@ -185,7 +235,7 @@ func (s *inference) CheckInference(ctx context.Context, req *brainv2.CheckInfere
 	tried := s.b.current()
 	if change := req.GetChange(); change != nil && !proto.Equal(change, &brainv2.InferenceChange{}) {
 		var err error
-		if tried, _, err = s.b.changed(change); err != nil {
+		if tried, _, _, err = s.b.changed(change); err != nil {
 			return nil, err
 		}
 	}
@@ -199,6 +249,10 @@ func (s *inference) CheckInference(ctx context.Context, req *brainv2.CheckInfere
 		if model != "" {
 			out.Checks = append(out.Checks, &brainv2.ModelCheck{Model: model, Problem: s.b.inferenceProblems[model]})
 		}
+	}
+	for _, role := range slices.Sorted(maps.Keys(tried.GetRoleServers())) {
+		model := tried.GetRoleServers()[role].GetModel()
+		out.Checks = append(out.Checks, &brainv2.ModelCheck{Model: model, Problem: s.b.inferenceProblems[model], Role: role})
 	}
 	return out, nil
 }

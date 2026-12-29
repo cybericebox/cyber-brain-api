@@ -65,6 +65,7 @@ type Brain struct {
 	inferenceDefault  *brainv2.Inference
 	inferenceSet      *brainv2.Inference // by the client
 	inferenceKey      string
+	inferenceRoleKeys map[string]string
 	inferenceRevision int
 	inferenceProblems map[string]brainv2.InferenceProblem
 	inferenceOffered  []string
