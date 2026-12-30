@@ -217,3 +217,7 @@ components:
         duration_ms: { type: integer }
         clean_end: { type: boolean, description: False when something else than the task ended the run. }
         reason: { type: string }
+        expected_minutes:
+          type: integer
+          minimum: 1
+          description: An estimate of how long a person of the level of the task needs for it. Absent when there is none.

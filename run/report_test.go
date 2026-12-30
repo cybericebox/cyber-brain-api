@@ -40,10 +40,10 @@ func TestARecordedRun(t *testing.T) {
 	if _, ok := r.Report("site", 0); ok {
 		t.Fatal("a report without a result")
 	}
-	add(run.TypeResult, run.Result{Verdict: "solved", Solved: true, CleanEnd: true, Steps: 100})
+	add(run.TypeResult, run.Result{Verdict: "solved", Solved: true, CleanEnd: true, Steps: 100, ExpectedMinutes: 25})
 
 	got, ok := r.Report("site", 2)
-	if !ok || len(got.Steps) != 40 || got.Steps[0].Number != 1 || got.Steps[39].Label != "the last" ||
+	if !ok || len(got.Steps) != 40 || got.Steps[0].Number != 1 || got.Steps[39].Label != "the last" || got.Result.ExpectedMinutes != 25 ||
 		got.Steps[10].Number != 71 || len(got.Steps[1].Preview) > 900 || !strings.Contains(got.Steps[1].Preview, "…") {
 		t.Fatalf("%v, %d steps", ok, len(got.Steps))
 	}
