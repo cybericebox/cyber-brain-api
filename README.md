@@ -18,7 +18,7 @@ It is an ordinary Go module (Go 1.26 or newer). Import the packages you need:
 | `github.com/cybericebox/cyber-brain-api/chat` | to read the events and to tell errors apart |
 | `github.com/cybericebox/cyber-brain-api/braintest` | in your tests: a fake Cyber Brain on loopback |
 
-`gen/cybericebox/brain/v2` is the generated gRPC code. You meet its types only in `ListIdeas`, `ListCreationEvents` and the calls about the source of the models.
+`gen/cybericebox/brain/v2` is the generated gRPC code. You meet its types only in `ListIdeas`, `ListCreationEvents`, `ServerState` and the calls about the source of the models.
 
 ## From the token to the archive
 
@@ -319,6 +319,7 @@ return err // chat.ErrConflict: somebody else changed it meanwhile
 - The access key is only written. A new address or protocol needs it again, so a stored key never goes to another server.
 - A field you leave out stays as it is: change the key or the models alone. `ResetInference` goes back to the default.
 - The change works within some seconds, also in chats that are open. An answer that has begun ends as it began.
+- `GetRoleList` describes the roles that may have a model of their own: title, explanation, what stands in for the role without one, whether it needs pictures. Show what you get and depend on no key: a server adds and drops roles.
 - A server without this setting answers `codes.Unimplemented` (`status.Code(err)`).
 
 ## Errors
@@ -404,6 +405,7 @@ func TestYourCode(t *testing.T) {
 - A quiet chat falls asleep, and after a longer time it is removed for good with everything said in it. `ChatRef.RemoveAt` says when; every use moves the date. `ListChats` gives the dates of now.
 - Opening or waking a chat may take a while. The client waits up to `Config.WakeTimeout` (2 minutes); your context ends the wait earlier.
 - Creation statistics (`ListCreationEvents`) are kept for a limited time; `gap` in the answer says that some were missed.
+- `ServerState` gives the version, the limits of the installation and how much of them is used.
 - New event types and fields may appear at any time. Ignore what you do not know.
 
 ## The protocol without Go
@@ -412,6 +414,7 @@ func TestYourCode(t *testing.T) {
 |---|---|
 | [controller.proto](proto/cybericebox/brain/v2/controller.proto) | gRPC: certificates, opening, waking and closing chats |
 | [inference.proto](proto/cybericebox/brain/v2/inference.proto) | gRPC, the same address: where the models come from |
+| [state.proto](proto/cybericebox/brain/v2/state.proto) | gRPC, the same address: version, limits and their use |
 | [statistics.proto](proto/cybericebox/brain/v2/statistics.proto) | gRPC, the same address: what creating modules took, in counts |
 | [chat.openapi.yaml](api/chat.openapi.yaml) | HTTP and server-sent events: one chat, at the address the controller answered |
 

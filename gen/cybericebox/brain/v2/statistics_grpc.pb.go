@@ -1,5 +1,5 @@
 // What creating modules took: how much the models were used, how long the stages lasted, how it ended. Counts only: no
-// text of a chat or of a module, no names in it, no person, no prices.
+// text of a chat or of a module, no names in it, no person.
 //
 // The client asks, Cyber Brain never calls. It serves the calls of the controller's address, with the same certificate,
 // errors and repeats (controller.proto). A client sees the events of its own chats.

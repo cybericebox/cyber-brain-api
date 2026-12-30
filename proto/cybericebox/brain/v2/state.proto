@@ -1,0 +1,53 @@
+// The server as a whole: its version, its limits and how much of them is used. To look at only: the limits belong to the
+// installation.
+//
+// It serves the calls of the controller's address, with the same certificate, errors and repeats (controller.proto). A
+// server without this service answers UNIMPLEMENTED.
+
+syntax = "proto3";
+
+package cybericebox.brain.v2;
+
+import "google/protobuf/duration.proto";
+
+option go_package = "github.com/cybericebox/cyber-brain-api/gen/cybericebox/brain/v2;brainv2";
+
+service ServerState {
+  // GetServerState gives the state of now.
+  rpc GetServerState(GetServerStateRequest) returns (GetServerStateResponse);
+}
+
+message GetServerStateRequest {}
+
+message GetServerStateResponse {
+  // Opaque, the same as brain_version of the statistics.
+  string version = 1;
+  Limits limits = 2;
+  Usage usage = 3;
+}
+
+// Limits of the installation. A field that is absent has no limit.
+message Limits {
+  // Chats one subject may have, the sleeping ones too.
+  optional int32 chats_per_subject = 1;
+  // Chats of one subject that may be awake at once.
+  optional int32 awake_per_subject = 2;
+  // Chats of everybody that may be awake at once.
+  optional int32 awake = 3;
+  // Bytes of disk for the chats of everybody, and for one chat.
+  optional int64 disk_bytes = 4;
+  optional int64 disk_bytes_per_chat = 5;
+  // How long a chat is quiet before it falls asleep, and before it is removed for good.
+  google.protobuf.Duration sleep_after = 6;
+  google.protobuf.Duration remove_after = 7;
+  // How long the statistics are kept.
+  google.protobuf.Duration statistics_kept = 8;
+}
+
+// Usage is what of the limits is used, by the chats of all clients of the server.
+message Usage {
+  int32 chats_awake = 1;
+  int32 chats_asleep = 2;
+  // Set aside for the chats, whether they fill it or not.
+  int64 disk_bytes = 3;
+}

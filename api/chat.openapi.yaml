@@ -347,9 +347,7 @@ components:
             type: { const: plan }
             steps: { type: array, items: { type: string } }
         - title: step
-          description: |
-            A stage of the work. Keys in use: author, build, provision, configure, snapshot, exploit, test, solve, grade,
-            archive; a client shows a key it does not know as it is. There are no percentages.
+          description: A stage of the work. The key is opaque; a client shows one it does not know as it is. There are no percentages.
           required: [key, status, at]
           properties:
             type: { const: step }
@@ -369,40 +367,6 @@ components:
             key: { type: string }
             line: { type: string }
             subject: { $ref: "#/components/schemas/Subject" }
-        - title: run
-          required: [run, total]
-          properties:
-            type: { const: run }
-            run: { type: integer }
-            total: { type: integer }
-            verdict: { type: string }
-            actions: { type: integer }
-        - title: action
-          description: with key, a tool call within a stage; without key, one action of a test run
-          required: [n, summary]
-          properties:
-            type: { const: action }
-            key: { type: string }
-            run: { type: integer }
-            "n": { type: integer }
-            tool: { type: string }
-            summary: { type: string }
-            status: { enum: [running, done, failed] }
-            at: { type: integer }
-            dead_end: { type: boolean }
-            thought: { type: string }
-        - title: measure
-          required: [runs, solved]
-          properties:
-            type: { const: measure }
-            runs: { type: integer }
-            solved: { type: integer }
-            actions_median: { type: [number, "null"] }
-            band: { type: string }
-            calibrated: { type: boolean }
-            ai_trivial: { type: boolean }
-            solver_version: { type: string }
-            excluded: { type: integer }
         - title: archive
           required: [name, size]
           properties:

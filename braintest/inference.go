@@ -18,8 +18,34 @@ import (
 	brainv2 "github.com/cybericebox/cyber-brain-api/gen/cybericebox/brain/v2"
 )
 
-// Roles are the roles of models the fake knows.
-var Roles = []string{"conversation", "machines", "warmup"}
+// exampleRoles are the made-up roles the fake starts with: "first" falls back to the main model, "second" is left out
+// without a model of its own and needs pictures.
+func exampleRoles() ([]*brainv2.Role, []*brainv2.RoleGroup) {
+	return []*brainv2.Role{
+		{
+			Key: "first", Group: "group", Title: map[string]string{"en": "First role"}, About: map[string]string{"en": "Does the first thing."},
+			WithoutModel: &brainv2.Role_MainModel{MainModel: true},
+		},
+		{
+			Key: "second", Group: "group", Title: map[string]string{"en": "Second role"}, About: map[string]string{"en": "Looks at pictures."},
+			WithoutModel: &brainv2.Role_LeftOut{LeftOut: true}, NeedsPictures: true,
+		},
+	}, []*brainv2.RoleGroup{
+		{Key: "group", Title: map[string]string{"en": "A group"}},
+	}
+}
+
+// SetRoles sets the roles the fake offers and their groups.
+func (b *Brain) SetRoles(roles []*brainv2.Role, groups ...*brainv2.RoleGroup) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.inferenceRoles, b.inferenceGroups = slices.Clone(roles), slices.Clone(groups)
+}
+
+// knows says whether the fake has a role, with the lock held by the caller.
+func (b *Brain) knows(key string) bool {
+	return slices.ContainsFunc(b.inferenceRoles, func(r *brainv2.Role) bool { return r.GetKey() == key })
+}
 
 // SetDefaultInference sets the default of the installation; nil: there is none. At the start there is one.
 func (b *Brain) SetDefaultInference(in *brainv2.Inference) {
@@ -73,7 +99,11 @@ func (b *Brain) current() *brainv2.Inference {
 		out = proto.CloneOf(b.inferenceDefault)
 		out.Source = brainv2.InferenceSource_INFERENCE_SOURCE_DEFAULT
 	}
-	out.Roles, out.Changeable, out.Revision = Roles, true, strconv.Itoa(b.inferenceRevision)
+	out.Changeable, out.Revision = true, strconv.Itoa(b.inferenceRevision)
+	out.RoleList, out.RoleGroups, out.Roles = b.inferenceRoles, b.inferenceGroups, nil
+	for _, role := range b.inferenceRoles {
+		out.Roles = append(out.Roles, role.GetKey())
+	}
 	return out
 }
 
@@ -113,7 +143,7 @@ func (b *Brain) changedRoles(out *brainv2.Inference, servers map[string]*brainv2
 	for role, r := range servers {
 		old, had := out.GetRoleServers()[role]
 		same := had && old.GetProtocol() == r.GetProtocol() && old.GetBaseUrl() == r.GetBaseUrl()
-		if !slices.Contains(Roles, role) {
+		if !b.knows(role) {
 			return nil, refuse(client.InferenceRoleUnknown, role)
 		}
 		if err := wrong(r.GetProtocol(), r.GetBaseUrl(), r.GetModel(), r.AccessKey == nil && !same, role); err != nil {
@@ -159,7 +189,7 @@ func (b *Brain) changed(change *brainv2.InferenceChange) (*brainv2.Inference, st
 		return nil, "", nil, err
 	}
 	for role := range out.GetRoleModels() {
-		if !slices.Contains(Roles, role) {
+		if !b.knows(role) {
 			return nil, "", nil, refuse(client.InferenceRoleUnknown, role)
 		}
 	}

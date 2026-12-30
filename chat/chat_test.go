@@ -18,7 +18,7 @@ func TestTheDescriptionNamesEverything(t *testing.T) {
 	text := string(raw)
 	for _, typ := range []chat.Type{
 		chat.TypeStatus, chat.TypeMessage, chat.TypeDelta, chat.TypeMessageEnd, chat.TypeSpec, chat.TypePlan, chat.TypeStep,
-		chat.TypeLog, chat.TypeRun, chat.TypeAction, chat.TypeMeasure, chat.TypeArchive, chat.TypeAttachments, chat.TypeSaved,
+		chat.TypeLog, chat.TypeArchive, chat.TypeAttachments, chat.TypeSaved,
 		chat.TypeSaveFailed, chat.TypeError,
 	} {
 		if !strings.Contains(text, "title: "+string(typ)+"\n") {
