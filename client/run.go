@@ -1,8 +1,10 @@
 package client
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -100,6 +102,22 @@ func (r *Run) PutFile(ctx context.Context, name string, size int64, open func() 
 		in.body = open
 	}
 	return r.inner.done(ctx, in)
+}
+
+// JoinNetwork connects the run to the machines of the task, before Start: with the text of a WireGuard configuration made for
+// this run, as a participant gets one. It returns when the network has answered. The same configuration again is a success,
+// another one replaces it. chat.ErrNoNetwork: it does not answer; chat.ErrBadRequest: it is not taken, for example because it
+// covers more than private IPv4 networks.
+func (r *Run) JoinNetwork(ctx context.Context, wireguard string) error {
+	body, err := json.Marshal(run.NetworkRequest{WireGuard: wireguard})
+	if err != nil {
+		return err
+	}
+	return r.inner.done(ctx, call{
+		method: http.MethodPut, path: "/network", length: int64(len(body)), long: true,
+		header: http.Header{"Content-Type": {"application/json"}},
+		body:   func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(body)), nil },
+	})
 }
 
 // Start begins the work on a task with this text. A repeat of a call whose answer was lost is a success.

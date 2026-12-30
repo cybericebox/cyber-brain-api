@@ -359,6 +359,7 @@ for event, err := range one.Events(ctx, 0) {
 return ctx.Err()
 ```
 
+- A task with machines: give the run a WireGuard client of its own with `JoinNetwork(ctx, config)` before `Start`, and remove the client after the run. `chat.ErrNoNetwork` means that the network did not answer.
 - A run may take minutes to come up; the first call waits for it. Nothing wakes a run that is over.
 - Store `Ref()` and the last event number, and go on after a restart with `Client.Run(ref)`.
 - `Result.CleanEnd` false means that something else than the task ended the run: do not count it.

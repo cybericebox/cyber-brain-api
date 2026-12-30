@@ -20,7 +20,8 @@ const (
 	CodeForbidden         Code = "forbidden"
 	CodeNotFound          Code = "not_found"
 	CodeAsleep            Code = "chat_asleep"
-	CodeNotUp             Code = "not_up" // a run that has not come up yet, or is over
+	CodeNotUp             Code = "not_up"     // a run that has not come up yet, or is over
+	CodeNoNetwork         Code = "no_network" // the network of a task does not answer, or runs here join none
 	CodeNotReady          Code = "not_ready"
 	CodeBusy              Code = "busy"
 	CodeConflict          Code = "conflict"
@@ -41,7 +42,9 @@ var (
 	ErrNotFound        = errors.New("cyber-brain: not found")
 	// ErrAsleep: the chat does not answer now. Wake it; ErrNotFound from that means there is no chat. A run that does not
 	// answer is not up yet, or it is over.
-	ErrAsleep            = errors.New("cyber-brain: the chat does not answer now")
+	ErrAsleep = errors.New("cyber-brain: the chat does not answer now")
+	// ErrNoNetwork: a run could not join the network of its task.
+	ErrNoNetwork         = errors.New("cyber-brain: no connection to the network of the task")
 	ErrNotReady          = errors.New("cyber-brain: the chat is not ready for this")
 	ErrBusy              = errors.New("cyber-brain: the chat is replying or building")
 	ErrConflict          = errors.New("cyber-brain: conflict")
@@ -61,7 +64,7 @@ var sentinels = map[Code]error{
 	CodeNotFound: ErrNotFound, CodeAsleep: ErrAsleep, CodeNotUp: ErrAsleep, CodeNotReady: ErrNotReady, CodeBusy: ErrBusy, CodeConflict: ErrConflict,
 	CodeGone: ErrGone, CodeTooLarge: ErrTooLarge, CodeUnsupportedFormat: ErrUnsupportedFormat,
 	CodeDigestMismatch: ErrDigestMismatch, CodeRateLimited: ErrRateLimited, CodeInternal: ErrInternal,
-	CodeUnavailable: ErrUnavailable,
+	CodeUnavailable: ErrUnavailable, CodeNoNetwork: ErrNoNetwork,
 }
 
 // codeOfStatus gives a code to an answer without a readable envelope (a proxy in between).

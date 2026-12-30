@@ -46,12 +46,23 @@ func TestARunFromStartToEnd(t *testing.T) {
 			t.Errorf("%q: %v", name, err)
 		}
 	}
+	brain.RefuseNetwork(true)
+	if err = one.JoinNetwork(ctx, "a configuration"); !errors.Is(err, chat.ErrNoNetwork) {
+		t.Fatalf("a network that does not answer: %v", err)
+	}
+	brain.RefuseNetwork(false)
+	if err = one.JoinNetwork(ctx, ""); !errors.Is(err, chat.ErrBadRequest) {
+		t.Fatalf("an empty configuration: %v", err)
+	}
+	if err = one.JoinNetwork(ctx, "a configuration"); err != nil {
+		t.Fatal(err)
+	}
 	for range 2 { // the answer to the first may have been lost
 		if err = one.Start(ctx, "find the flag"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if known, _ := brain.Run(ref.ID); known.Text != "find the flag" || len(known.Files) != 2 ||
+	if known, _ := brain.Run(ref.ID); known.Text != "find the flag" || known.Network != "a configuration" || len(known.Files) != 2 ||
 		string(known.Files["a task/тест #1.txt"]) != "content" {
 		t.Fatalf("%+v", known)
 	}
