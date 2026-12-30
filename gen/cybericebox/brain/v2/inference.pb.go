@@ -172,6 +172,8 @@ const (
 	InferenceProblem_INFERENCE_PROBLEM_NOT_UNDERSTOOD InferenceProblem = 6
 	// The server says that it has a failure of its own.
 	InferenceProblem_INFERENCE_PROBLEM_SERVER_FAILED InferenceProblem = 7
+	// The model answers, but refuses pictures, which its role needs. A model that takes them without looking is not found out.
+	InferenceProblem_INFERENCE_PROBLEM_NO_PICTURES InferenceProblem = 8
 )
 
 // Enum value maps for InferenceProblem.
@@ -185,6 +187,7 @@ var (
 		5: "INFERENCE_PROBLEM_LIMIT",
 		6: "INFERENCE_PROBLEM_NOT_UNDERSTOOD",
 		7: "INFERENCE_PROBLEM_SERVER_FAILED",
+		8: "INFERENCE_PROBLEM_NO_PICTURES",
 	}
 	InferenceProblem_value = map[string]int32{
 		"INFERENCE_PROBLEM_UNSPECIFIED":    0,
@@ -195,6 +198,7 @@ var (
 		"INFERENCE_PROBLEM_LIMIT":          5,
 		"INFERENCE_PROBLEM_NOT_UNDERSTOOD": 6,
 		"INFERENCE_PROBLEM_SERVER_FAILED":  7,
+		"INFERENCE_PROBLEM_NO_PICTURES":    8,
 	}
 )
 
@@ -242,13 +246,18 @@ type Inference struct {
 	Revision string `protobuf:"bytes,8,opt,name=revision,proto3" json:"revision,omitempty"`
 	// When the client changed it; absent for a default.
 	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	// The roles this server knows, for example "conversation" and "machines".
+	// The keys of the roles this server offers. role_list describes them.
 	Roles []string `protobuf:"bytes,10,rep,name=roles,proto3" json:"roles,omitempty"`
 	// The client can change it.
 	Changeable bool `protobuf:"varint,11,opt,name=changeable,proto3" json:"changeable,omitempty"`
 	// Servers of single roles, by the name of the role. Such a role takes nothing from the fields above, and is not in
 	// role_models.
-	RoleServers   map[string]*RoleServer `protobuf:"bytes,12,rep,name=role_servers,json=roleServers,proto3" json:"role_servers,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	RoleServers map[string]*RoleServer `protobuf:"bytes,12,rep,name=role_servers,json=roleServers,proto3" json:"role_servers,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// The roles of this server in the order to show them. A server may add and drop roles at any time: a client shows what it
+	// gets and depends on no key.
+	RoleList []*Role `protobuf:"bytes,13,rep,name=role_list,json=roleList,proto3" json:"role_list,omitempty"`
+	// The groups of role_list in the order to show them.
+	RoleGroups    []*RoleGroup `protobuf:"bytes,14,rep,name=role_groups,json=roleGroups,proto3" json:"role_groups,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -367,6 +376,230 @@ func (x *Inference) GetRoleServers() map[string]*RoleServer {
 	return nil
 }
 
+func (x *Inference) GetRoleList() []*Role {
+	if x != nil {
+		return x.RoleList
+	}
+	return nil
+}
+
+func (x *Inference) GetRoleGroups() []*RoleGroup {
+	if x != nil {
+		return x.RoleGroups
+	}
+	return nil
+}
+
+// Role is a kind of work that may have a model of its own.
+type Role struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Names the role in every map here. Opaque.
+	Key string `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	// Key of its group; empty: it is in none.
+	Group string `protobuf:"bytes,2,opt,name=group,proto3" json:"group,omitempty"`
+	// For people, by the code of the language ("en").
+	Title map[string]string `protobuf:"bytes,3,rep,name=title,proto3" json:"title,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	About map[string]string `protobuf:"bytes,4,rep,name=about,proto3" json:"about,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// What does the work while the role has no model.
+	//
+	// Types that are valid to be assigned to WithoutModel:
+	//
+	//	*Role_MainModel
+	//	*Role_OtherRole
+	//	*Role_LeftOut
+	WithoutModel isRole_WithoutModel `protobuf_oneof:"without_model"`
+	// Its model has to accept pictures.
+	NeedsPictures bool `protobuf:"varint,8,opt,name=needs_pictures,json=needsPictures,proto3" json:"needs_pictures,omitempty"`
+	// The server keeps a model for the role, but does not use it yet.
+	NotInUse      bool `protobuf:"varint,9,opt,name=not_in_use,json=notInUse,proto3" json:"not_in_use,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Role) Reset() {
+	*x = Role{}
+	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Role) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Role) ProtoMessage() {}
+
+func (x *Role) ProtoReflect() protoreflect.Message {
+	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Role.ProtoReflect.Descriptor instead.
+func (*Role) Descriptor() ([]byte, []int) {
+	return file_cybericebox_brain_v2_inference_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *Role) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *Role) GetGroup() string {
+	if x != nil {
+		return x.Group
+	}
+	return ""
+}
+
+func (x *Role) GetTitle() map[string]string {
+	if x != nil {
+		return x.Title
+	}
+	return nil
+}
+
+func (x *Role) GetAbout() map[string]string {
+	if x != nil {
+		return x.About
+	}
+	return nil
+}
+
+func (x *Role) GetWithoutModel() isRole_WithoutModel {
+	if x != nil {
+		return x.WithoutModel
+	}
+	return nil
+}
+
+func (x *Role) GetMainModel() bool {
+	if x != nil {
+		if x, ok := x.WithoutModel.(*Role_MainModel); ok {
+			return x.MainModel
+		}
+	}
+	return false
+}
+
+func (x *Role) GetOtherRole() string {
+	if x != nil {
+		if x, ok := x.WithoutModel.(*Role_OtherRole); ok {
+			return x.OtherRole
+		}
+	}
+	return ""
+}
+
+func (x *Role) GetLeftOut() bool {
+	if x != nil {
+		if x, ok := x.WithoutModel.(*Role_LeftOut); ok {
+			return x.LeftOut
+		}
+	}
+	return false
+}
+
+func (x *Role) GetNeedsPictures() bool {
+	if x != nil {
+		return x.NeedsPictures
+	}
+	return false
+}
+
+func (x *Role) GetNotInUse() bool {
+	if x != nil {
+		return x.NotInUse
+	}
+	return false
+}
+
+type isRole_WithoutModel interface {
+	isRole_WithoutModel()
+}
+
+type Role_MainModel struct {
+	// The model of the setting.
+	MainModel bool `protobuf:"varint,5,opt,name=main_model,json=mainModel,proto3,oneof"`
+}
+
+type Role_OtherRole struct {
+	// The role with this key, with whatever stands in for that one.
+	OtherRole string `protobuf:"bytes,6,opt,name=other_role,json=otherRole,proto3,oneof"`
+}
+
+type Role_LeftOut struct {
+	// Nothing: the server leaves the work out.
+	LeftOut bool `protobuf:"varint,7,opt,name=left_out,json=leftOut,proto3,oneof"`
+}
+
+func (*Role_MainModel) isRole_WithoutModel() {}
+
+func (*Role_OtherRole) isRole_WithoutModel() {}
+
+func (*Role_LeftOut) isRole_WithoutModel() {}
+
+type RoleGroup struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Key   string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	// For people, by the code of the language.
+	Title         map[string]string `protobuf:"bytes,2,rep,name=title,proto3" json:"title,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RoleGroup) Reset() {
+	*x = RoleGroup{}
+	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RoleGroup) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RoleGroup) ProtoMessage() {}
+
+func (x *RoleGroup) ProtoReflect() protoreflect.Message {
+	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RoleGroup.ProtoReflect.Descriptor instead.
+func (*RoleGroup) Descriptor() ([]byte, []int) {
+	return file_cybericebox_brain_v2_inference_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *RoleGroup) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *RoleGroup) GetTitle() map[string]string {
+	if x != nil {
+		return x.Title
+	}
+	return nil
+}
+
 // RoleServer is where one role alone has its model.
 type RoleServer struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
@@ -381,7 +614,7 @@ type RoleServer struct {
 
 func (x *RoleServer) Reset() {
 	*x = RoleServer{}
-	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[1]
+	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -393,7 +626,7 @@ func (x *RoleServer) String() string {
 func (*RoleServer) ProtoMessage() {}
 
 func (x *RoleServer) ProtoReflect() protoreflect.Message {
-	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[1]
+	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -406,7 +639,7 @@ func (x *RoleServer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoleServer.ProtoReflect.Descriptor instead.
 func (*RoleServer) Descriptor() ([]byte, []int) {
-	return file_cybericebox_brain_v2_inference_proto_rawDescGZIP(), []int{1}
+	return file_cybericebox_brain_v2_inference_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *RoleServer) GetProtocol() InferenceProtocol {
@@ -458,7 +691,7 @@ type InferenceChange struct {
 
 func (x *InferenceChange) Reset() {
 	*x = InferenceChange{}
-	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[2]
+	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -470,7 +703,7 @@ func (x *InferenceChange) String() string {
 func (*InferenceChange) ProtoMessage() {}
 
 func (x *InferenceChange) ProtoReflect() protoreflect.Message {
-	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[2]
+	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -483,7 +716,7 @@ func (x *InferenceChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InferenceChange.ProtoReflect.Descriptor instead.
 func (*InferenceChange) Descriptor() ([]byte, []int) {
-	return file_cybericebox_brain_v2_inference_proto_rawDescGZIP(), []int{2}
+	return file_cybericebox_brain_v2_inference_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *InferenceChange) GetProtocol() InferenceProtocol {
@@ -544,7 +777,7 @@ type RoleServers struct {
 
 func (x *RoleServers) Reset() {
 	*x = RoleServers{}
-	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[3]
+	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -556,7 +789,7 @@ func (x *RoleServers) String() string {
 func (*RoleServers) ProtoMessage() {}
 
 func (x *RoleServers) ProtoReflect() protoreflect.Message {
-	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[3]
+	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -569,7 +802,7 @@ func (x *RoleServers) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoleServers.ProtoReflect.Descriptor instead.
 func (*RoleServers) Descriptor() ([]byte, []int) {
-	return file_cybericebox_brain_v2_inference_proto_rawDescGZIP(), []int{3}
+	return file_cybericebox_brain_v2_inference_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *RoleServers) GetServers() map[string]*RoleServerChange {
@@ -594,7 +827,7 @@ type RoleServerChange struct {
 
 func (x *RoleServerChange) Reset() {
 	*x = RoleServerChange{}
-	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[4]
+	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -606,7 +839,7 @@ func (x *RoleServerChange) String() string {
 func (*RoleServerChange) ProtoMessage() {}
 
 func (x *RoleServerChange) ProtoReflect() protoreflect.Message {
-	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[4]
+	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -619,7 +852,7 @@ func (x *RoleServerChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoleServerChange.ProtoReflect.Descriptor instead.
 func (*RoleServerChange) Descriptor() ([]byte, []int) {
-	return file_cybericebox_brain_v2_inference_proto_rawDescGZIP(), []int{4}
+	return file_cybericebox_brain_v2_inference_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *RoleServerChange) GetProtocol() InferenceProtocol {
@@ -659,7 +892,7 @@ type RoleModels struct {
 
 func (x *RoleModels) Reset() {
 	*x = RoleModels{}
-	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[5]
+	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -671,7 +904,7 @@ func (x *RoleModels) String() string {
 func (*RoleModels) ProtoMessage() {}
 
 func (x *RoleModels) ProtoReflect() protoreflect.Message {
-	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[5]
+	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -684,7 +917,7 @@ func (x *RoleModels) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoleModels.ProtoReflect.Descriptor instead.
 func (*RoleModels) Descriptor() ([]byte, []int) {
-	return file_cybericebox_brain_v2_inference_proto_rawDescGZIP(), []int{5}
+	return file_cybericebox_brain_v2_inference_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *RoleModels) GetModels() map[string]string {
@@ -702,7 +935,7 @@ type GetInferenceRequest struct {
 
 func (x *GetInferenceRequest) Reset() {
 	*x = GetInferenceRequest{}
-	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[6]
+	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -714,7 +947,7 @@ func (x *GetInferenceRequest) String() string {
 func (*GetInferenceRequest) ProtoMessage() {}
 
 func (x *GetInferenceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[6]
+	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -727,7 +960,7 @@ func (x *GetInferenceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetInferenceRequest.ProtoReflect.Descriptor instead.
 func (*GetInferenceRequest) Descriptor() ([]byte, []int) {
-	return file_cybericebox_brain_v2_inference_proto_rawDescGZIP(), []int{6}
+	return file_cybericebox_brain_v2_inference_proto_rawDescGZIP(), []int{8}
 }
 
 type GetInferenceResponse struct {
@@ -739,7 +972,7 @@ type GetInferenceResponse struct {
 
 func (x *GetInferenceResponse) Reset() {
 	*x = GetInferenceResponse{}
-	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[7]
+	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -751,7 +984,7 @@ func (x *GetInferenceResponse) String() string {
 func (*GetInferenceResponse) ProtoMessage() {}
 
 func (x *GetInferenceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[7]
+	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -764,7 +997,7 @@ func (x *GetInferenceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetInferenceResponse.ProtoReflect.Descriptor instead.
 func (*GetInferenceResponse) Descriptor() ([]byte, []int) {
-	return file_cybericebox_brain_v2_inference_proto_rawDescGZIP(), []int{7}
+	return file_cybericebox_brain_v2_inference_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *GetInferenceResponse) GetInference() *Inference {
@@ -785,7 +1018,7 @@ type SetInferenceRequest struct {
 
 func (x *SetInferenceRequest) Reset() {
 	*x = SetInferenceRequest{}
-	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[8]
+	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -797,7 +1030,7 @@ func (x *SetInferenceRequest) String() string {
 func (*SetInferenceRequest) ProtoMessage() {}
 
 func (x *SetInferenceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[8]
+	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -810,7 +1043,7 @@ func (x *SetInferenceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetInferenceRequest.ProtoReflect.Descriptor instead.
 func (*SetInferenceRequest) Descriptor() ([]byte, []int) {
-	return file_cybericebox_brain_v2_inference_proto_rawDescGZIP(), []int{8}
+	return file_cybericebox_brain_v2_inference_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *SetInferenceRequest) GetChange() *InferenceChange {
@@ -836,7 +1069,7 @@ type SetInferenceResponse struct {
 
 func (x *SetInferenceResponse) Reset() {
 	*x = SetInferenceResponse{}
-	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[9]
+	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -848,7 +1081,7 @@ func (x *SetInferenceResponse) String() string {
 func (*SetInferenceResponse) ProtoMessage() {}
 
 func (x *SetInferenceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[9]
+	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -861,7 +1094,7 @@ func (x *SetInferenceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetInferenceResponse.ProtoReflect.Descriptor instead.
 func (*SetInferenceResponse) Descriptor() ([]byte, []int) {
-	return file_cybericebox_brain_v2_inference_proto_rawDescGZIP(), []int{9}
+	return file_cybericebox_brain_v2_inference_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *SetInferenceResponse) GetInference() *Inference {
@@ -880,7 +1113,7 @@ type ResetInferenceRequest struct {
 
 func (x *ResetInferenceRequest) Reset() {
 	*x = ResetInferenceRequest{}
-	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[10]
+	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -892,7 +1125,7 @@ func (x *ResetInferenceRequest) String() string {
 func (*ResetInferenceRequest) ProtoMessage() {}
 
 func (x *ResetInferenceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[10]
+	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -905,7 +1138,7 @@ func (x *ResetInferenceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetInferenceRequest.ProtoReflect.Descriptor instead.
 func (*ResetInferenceRequest) Descriptor() ([]byte, []int) {
-	return file_cybericebox_brain_v2_inference_proto_rawDescGZIP(), []int{10}
+	return file_cybericebox_brain_v2_inference_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ResetInferenceRequest) GetIfRevision() string {
@@ -924,7 +1157,7 @@ type ResetInferenceResponse struct {
 
 func (x *ResetInferenceResponse) Reset() {
 	*x = ResetInferenceResponse{}
-	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[11]
+	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -936,7 +1169,7 @@ func (x *ResetInferenceResponse) String() string {
 func (*ResetInferenceResponse) ProtoMessage() {}
 
 func (x *ResetInferenceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[11]
+	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -949,7 +1182,7 @@ func (x *ResetInferenceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetInferenceResponse.ProtoReflect.Descriptor instead.
 func (*ResetInferenceResponse) Descriptor() ([]byte, []int) {
-	return file_cybericebox_brain_v2_inference_proto_rawDescGZIP(), []int{11}
+	return file_cybericebox_brain_v2_inference_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ResetInferenceResponse) GetInference() *Inference {
@@ -968,7 +1201,7 @@ type CheckInferenceRequest struct {
 
 func (x *CheckInferenceRequest) Reset() {
 	*x = CheckInferenceRequest{}
-	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[12]
+	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -980,7 +1213,7 @@ func (x *CheckInferenceRequest) String() string {
 func (*CheckInferenceRequest) ProtoMessage() {}
 
 func (x *CheckInferenceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[12]
+	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -993,7 +1226,7 @@ func (x *CheckInferenceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckInferenceRequest.ProtoReflect.Descriptor instead.
 func (*CheckInferenceRequest) Descriptor() ([]byte, []int) {
-	return file_cybericebox_brain_v2_inference_proto_rawDescGZIP(), []int{12}
+	return file_cybericebox_brain_v2_inference_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *CheckInferenceRequest) GetChange() *InferenceChange {
@@ -1007,7 +1240,7 @@ type ModelCheck struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Model   string                 `protobuf:"bytes,1,opt,name=model,proto3" json:"model,omitempty"`
 	Problem InferenceProblem       `protobuf:"varint,2,opt,name=problem,proto3,enum=cybericebox.brain.v2.InferenceProblem" json:"problem,omitempty"`
-	// The role whose own server was asked; empty: the server of the setting.
+	// The role the model was tried for: one with a server of its own or with needs of its own. Empty: for no single one.
 	Role          string `protobuf:"bytes,3,opt,name=role,proto3" json:"role,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1015,7 +1248,7 @@ type ModelCheck struct {
 
 func (x *ModelCheck) Reset() {
 	*x = ModelCheck{}
-	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[13]
+	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1027,7 +1260,7 @@ func (x *ModelCheck) String() string {
 func (*ModelCheck) ProtoMessage() {}
 
 func (x *ModelCheck) ProtoReflect() protoreflect.Message {
-	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[13]
+	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1040,7 +1273,7 @@ func (x *ModelCheck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ModelCheck.ProtoReflect.Descriptor instead.
 func (*ModelCheck) Descriptor() ([]byte, []int) {
-	return file_cybericebox_brain_v2_inference_proto_rawDescGZIP(), []int{13}
+	return file_cybericebox_brain_v2_inference_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ModelCheck) GetModel() string {
@@ -1066,7 +1299,7 @@ func (x *ModelCheck) GetRole() string {
 
 type CheckInferenceResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// One for every different model of the setting, and one for every role with a server of its own.
+	// One for every different model of the setting, and one for every role that was tried on its own.
 	Checks []*ModelCheck `protobuf:"bytes,1,rep,name=checks,proto3" json:"checks,omitempty"`
 	// The models the server of the setting says it has; empty when it does not say.
 	OfferedModels []string `protobuf:"bytes,2,rep,name=offered_models,json=offeredModels,proto3" json:"offered_models,omitempty"`
@@ -1076,7 +1309,7 @@ type CheckInferenceResponse struct {
 
 func (x *CheckInferenceResponse) Reset() {
 	*x = CheckInferenceResponse{}
-	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[14]
+	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1088,7 +1321,7 @@ func (x *CheckInferenceResponse) String() string {
 func (*CheckInferenceResponse) ProtoMessage() {}
 
 func (x *CheckInferenceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[14]
+	mi := &file_cybericebox_brain_v2_inference_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1101,7 +1334,7 @@ func (x *CheckInferenceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckInferenceResponse.ProtoReflect.Descriptor instead.
 func (*CheckInferenceResponse) Descriptor() ([]byte, []int) {
-	return file_cybericebox_brain_v2_inference_proto_rawDescGZIP(), []int{14}
+	return file_cybericebox_brain_v2_inference_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *CheckInferenceResponse) GetChecks() []*ModelCheck {
@@ -1122,7 +1355,7 @@ var File_cybericebox_brain_v2_inference_proto protoreflect.FileDescriptor
 
 const file_cybericebox_brain_v2_inference_proto_rawDesc = "" +
 	"\n" +
-	"$cybericebox/brain/v2/inference.proto\x12\x14cybericebox.brain.v2\x1a\x1fgoogle/protobuf/timestamp.proto\"\xc6\x05\n" +
+	"$cybericebox/brain/v2/inference.proto\x12\x14cybericebox.brain.v2\x1a\x1fgoogle/protobuf/timestamp.proto\"\xc1\x06\n" +
 	"\tInference\x12=\n" +
 	"\x06source\x18\x01 \x01(\x0e2%.cybericebox.brain.v2.InferenceSourceR\x06source\x12C\n" +
 	"\bprotocol\x18\x02 \x01(\x0e2'.cybericebox.brain.v2.InferenceProtocolR\bprotocol\x12\x19\n" +
@@ -1140,13 +1373,45 @@ const file_cybericebox_brain_v2_inference_proto_rawDesc = "" +
 	"\n" +
 	"changeable\x18\v \x01(\bR\n" +
 	"changeable\x12S\n" +
-	"\frole_servers\x18\f \x03(\v20.cybericebox.brain.v2.Inference.RoleServersEntryR\vroleServers\x1a=\n" +
+	"\frole_servers\x18\f \x03(\v20.cybericebox.brain.v2.Inference.RoleServersEntryR\vroleServers\x127\n" +
+	"\trole_list\x18\r \x03(\v2\x1a.cybericebox.brain.v2.RoleR\broleList\x12@\n" +
+	"\vrole_groups\x18\x0e \x03(\v2\x1f.cybericebox.brain.v2.RoleGroupR\n" +
+	"roleGroups\x1a=\n" +
 	"\x0fRoleModelsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a`\n" +
 	"\x10RoleServersEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x126\n" +
-	"\x05value\x18\x02 \x01(\v2 .cybericebox.brain.v2.RoleServerR\x05value:\x028\x01\"\x9b\x01\n" +
+	"\x05value\x18\x02 \x01(\v2 .cybericebox.brain.v2.RoleServerR\x05value:\x028\x01\"\xd1\x03\n" +
+	"\x04Role\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05group\x18\x02 \x01(\tR\x05group\x12;\n" +
+	"\x05title\x18\x03 \x03(\v2%.cybericebox.brain.v2.Role.TitleEntryR\x05title\x12;\n" +
+	"\x05about\x18\x04 \x03(\v2%.cybericebox.brain.v2.Role.AboutEntryR\x05about\x12\x1f\n" +
+	"\n" +
+	"main_model\x18\x05 \x01(\bH\x00R\tmainModel\x12\x1f\n" +
+	"\n" +
+	"other_role\x18\x06 \x01(\tH\x00R\totherRole\x12\x1b\n" +
+	"\bleft_out\x18\a \x01(\bH\x00R\aleftOut\x12%\n" +
+	"\x0eneeds_pictures\x18\b \x01(\bR\rneedsPictures\x12\x1c\n" +
+	"\n" +
+	"not_in_use\x18\t \x01(\bR\bnotInUse\x1a8\n" +
+	"\n" +
+	"TitleEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a8\n" +
+	"\n" +
+	"AboutEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x0f\n" +
+	"\rwithout_model\"\x99\x01\n" +
+	"\tRoleGroup\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12@\n" +
+	"\x05title\x18\x02 \x03(\v2*.cybericebox.brain.v2.RoleGroup.TitleEntryR\x05title\x1a8\n" +
+	"\n" +
+	"TitleEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x9b\x01\n" +
 	"\n" +
 	"RoleServer\x12C\n" +
 	"\bprotocol\x18\x01 \x01(\x0e2'.cybericebox.brain.v2.InferenceProtocolR\bprotocol\x12\x19\n" +
@@ -1218,7 +1483,7 @@ const file_cybericebox_brain_v2_inference_proto_rawDesc = "" +
 	"\x1cINFERENCE_SOURCE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15INFERENCE_SOURCE_NONE\x10\x01\x12\x1c\n" +
 	"\x18INFERENCE_SOURCE_DEFAULT\x10\x02\x12\x1b\n" +
-	"\x17INFERENCE_SOURCE_CLIENT\x10\x03*\xab\x02\n" +
+	"\x17INFERENCE_SOURCE_CLIENT\x10\x03*\xce\x02\n" +
 	"\x10InferenceProblem\x12!\n" +
 	"\x1dINFERENCE_PROBLEM_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dINFERENCE_PROBLEM_UNREACHABLE\x10\x01\x12!\n" +
@@ -1227,7 +1492,8 @@ const file_cybericebox_brain_v2_inference_proto_rawDesc = "" +
 	"\x1fINFERENCE_PROBLEM_MODEL_UNKNOWN\x10\x04\x12\x1b\n" +
 	"\x17INFERENCE_PROBLEM_LIMIT\x10\x05\x12$\n" +
 	" INFERENCE_PROBLEM_NOT_UNDERSTOOD\x10\x06\x12#\n" +
-	"\x1fINFERENCE_PROBLEM_SERVER_FAILED\x10\a2\xbb\x03\n" +
+	"\x1fINFERENCE_PROBLEM_SERVER_FAILED\x10\a\x12!\n" +
+	"\x1dINFERENCE_PROBLEM_NO_PICTURES\x10\b2\xbb\x03\n" +
 	"\x11InferenceSettings\x12e\n" +
 	"\fGetInference\x12).cybericebox.brain.v2.GetInferenceRequest\x1a*.cybericebox.brain.v2.GetInferenceResponse\x12e\n" +
 	"\fSetInference\x12).cybericebox.brain.v2.SetInferenceRequest\x1a*.cybericebox.brain.v2.SetInferenceResponse\x12k\n" +
@@ -1247,67 +1513,77 @@ func file_cybericebox_brain_v2_inference_proto_rawDescGZIP() []byte {
 }
 
 var file_cybericebox_brain_v2_inference_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_cybericebox_brain_v2_inference_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_cybericebox_brain_v2_inference_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_cybericebox_brain_v2_inference_proto_goTypes = []any{
 	(InferenceProtocol)(0),         // 0: cybericebox.brain.v2.InferenceProtocol
 	(InferenceSource)(0),           // 1: cybericebox.brain.v2.InferenceSource
 	(InferenceProblem)(0),          // 2: cybericebox.brain.v2.InferenceProblem
 	(*Inference)(nil),              // 3: cybericebox.brain.v2.Inference
-	(*RoleServer)(nil),             // 4: cybericebox.brain.v2.RoleServer
-	(*InferenceChange)(nil),        // 5: cybericebox.brain.v2.InferenceChange
-	(*RoleServers)(nil),            // 6: cybericebox.brain.v2.RoleServers
-	(*RoleServerChange)(nil),       // 7: cybericebox.brain.v2.RoleServerChange
-	(*RoleModels)(nil),             // 8: cybericebox.brain.v2.RoleModels
-	(*GetInferenceRequest)(nil),    // 9: cybericebox.brain.v2.GetInferenceRequest
-	(*GetInferenceResponse)(nil),   // 10: cybericebox.brain.v2.GetInferenceResponse
-	(*SetInferenceRequest)(nil),    // 11: cybericebox.brain.v2.SetInferenceRequest
-	(*SetInferenceResponse)(nil),   // 12: cybericebox.brain.v2.SetInferenceResponse
-	(*ResetInferenceRequest)(nil),  // 13: cybericebox.brain.v2.ResetInferenceRequest
-	(*ResetInferenceResponse)(nil), // 14: cybericebox.brain.v2.ResetInferenceResponse
-	(*CheckInferenceRequest)(nil),  // 15: cybericebox.brain.v2.CheckInferenceRequest
-	(*ModelCheck)(nil),             // 16: cybericebox.brain.v2.ModelCheck
-	(*CheckInferenceResponse)(nil), // 17: cybericebox.brain.v2.CheckInferenceResponse
-	nil,                            // 18: cybericebox.brain.v2.Inference.RoleModelsEntry
-	nil,                            // 19: cybericebox.brain.v2.Inference.RoleServersEntry
-	nil,                            // 20: cybericebox.brain.v2.RoleServers.ServersEntry
-	nil,                            // 21: cybericebox.brain.v2.RoleModels.ModelsEntry
-	(*timestamppb.Timestamp)(nil),  // 22: google.protobuf.Timestamp
+	(*Role)(nil),                   // 4: cybericebox.brain.v2.Role
+	(*RoleGroup)(nil),              // 5: cybericebox.brain.v2.RoleGroup
+	(*RoleServer)(nil),             // 6: cybericebox.brain.v2.RoleServer
+	(*InferenceChange)(nil),        // 7: cybericebox.brain.v2.InferenceChange
+	(*RoleServers)(nil),            // 8: cybericebox.brain.v2.RoleServers
+	(*RoleServerChange)(nil),       // 9: cybericebox.brain.v2.RoleServerChange
+	(*RoleModels)(nil),             // 10: cybericebox.brain.v2.RoleModels
+	(*GetInferenceRequest)(nil),    // 11: cybericebox.brain.v2.GetInferenceRequest
+	(*GetInferenceResponse)(nil),   // 12: cybericebox.brain.v2.GetInferenceResponse
+	(*SetInferenceRequest)(nil),    // 13: cybericebox.brain.v2.SetInferenceRequest
+	(*SetInferenceResponse)(nil),   // 14: cybericebox.brain.v2.SetInferenceResponse
+	(*ResetInferenceRequest)(nil),  // 15: cybericebox.brain.v2.ResetInferenceRequest
+	(*ResetInferenceResponse)(nil), // 16: cybericebox.brain.v2.ResetInferenceResponse
+	(*CheckInferenceRequest)(nil),  // 17: cybericebox.brain.v2.CheckInferenceRequest
+	(*ModelCheck)(nil),             // 18: cybericebox.brain.v2.ModelCheck
+	(*CheckInferenceResponse)(nil), // 19: cybericebox.brain.v2.CheckInferenceResponse
+	nil,                            // 20: cybericebox.brain.v2.Inference.RoleModelsEntry
+	nil,                            // 21: cybericebox.brain.v2.Inference.RoleServersEntry
+	nil,                            // 22: cybericebox.brain.v2.Role.TitleEntry
+	nil,                            // 23: cybericebox.brain.v2.Role.AboutEntry
+	nil,                            // 24: cybericebox.brain.v2.RoleGroup.TitleEntry
+	nil,                            // 25: cybericebox.brain.v2.RoleServers.ServersEntry
+	nil,                            // 26: cybericebox.brain.v2.RoleModels.ModelsEntry
+	(*timestamppb.Timestamp)(nil),  // 27: google.protobuf.Timestamp
 }
 var file_cybericebox_brain_v2_inference_proto_depIdxs = []int32{
 	1,  // 0: cybericebox.brain.v2.Inference.source:type_name -> cybericebox.brain.v2.InferenceSource
 	0,  // 1: cybericebox.brain.v2.Inference.protocol:type_name -> cybericebox.brain.v2.InferenceProtocol
-	18, // 2: cybericebox.brain.v2.Inference.role_models:type_name -> cybericebox.brain.v2.Inference.RoleModelsEntry
-	22, // 3: cybericebox.brain.v2.Inference.updated_at:type_name -> google.protobuf.Timestamp
-	19, // 4: cybericebox.brain.v2.Inference.role_servers:type_name -> cybericebox.brain.v2.Inference.RoleServersEntry
-	0,  // 5: cybericebox.brain.v2.RoleServer.protocol:type_name -> cybericebox.brain.v2.InferenceProtocol
-	0,  // 6: cybericebox.brain.v2.InferenceChange.protocol:type_name -> cybericebox.brain.v2.InferenceProtocol
-	8,  // 7: cybericebox.brain.v2.InferenceChange.role_models:type_name -> cybericebox.brain.v2.RoleModels
-	6,  // 8: cybericebox.brain.v2.InferenceChange.role_servers:type_name -> cybericebox.brain.v2.RoleServers
-	20, // 9: cybericebox.brain.v2.RoleServers.servers:type_name -> cybericebox.brain.v2.RoleServers.ServersEntry
-	0,  // 10: cybericebox.brain.v2.RoleServerChange.protocol:type_name -> cybericebox.brain.v2.InferenceProtocol
-	21, // 11: cybericebox.brain.v2.RoleModels.models:type_name -> cybericebox.brain.v2.RoleModels.ModelsEntry
-	3,  // 12: cybericebox.brain.v2.GetInferenceResponse.inference:type_name -> cybericebox.brain.v2.Inference
-	5,  // 13: cybericebox.brain.v2.SetInferenceRequest.change:type_name -> cybericebox.brain.v2.InferenceChange
-	3,  // 14: cybericebox.brain.v2.SetInferenceResponse.inference:type_name -> cybericebox.brain.v2.Inference
-	3,  // 15: cybericebox.brain.v2.ResetInferenceResponse.inference:type_name -> cybericebox.brain.v2.Inference
-	5,  // 16: cybericebox.brain.v2.CheckInferenceRequest.change:type_name -> cybericebox.brain.v2.InferenceChange
-	2,  // 17: cybericebox.brain.v2.ModelCheck.problem:type_name -> cybericebox.brain.v2.InferenceProblem
-	16, // 18: cybericebox.brain.v2.CheckInferenceResponse.checks:type_name -> cybericebox.brain.v2.ModelCheck
-	4,  // 19: cybericebox.brain.v2.Inference.RoleServersEntry.value:type_name -> cybericebox.brain.v2.RoleServer
-	7,  // 20: cybericebox.brain.v2.RoleServers.ServersEntry.value:type_name -> cybericebox.brain.v2.RoleServerChange
-	9,  // 21: cybericebox.brain.v2.InferenceSettings.GetInference:input_type -> cybericebox.brain.v2.GetInferenceRequest
-	11, // 22: cybericebox.brain.v2.InferenceSettings.SetInference:input_type -> cybericebox.brain.v2.SetInferenceRequest
-	13, // 23: cybericebox.brain.v2.InferenceSettings.ResetInference:input_type -> cybericebox.brain.v2.ResetInferenceRequest
-	15, // 24: cybericebox.brain.v2.InferenceSettings.CheckInference:input_type -> cybericebox.brain.v2.CheckInferenceRequest
-	10, // 25: cybericebox.brain.v2.InferenceSettings.GetInference:output_type -> cybericebox.brain.v2.GetInferenceResponse
-	12, // 26: cybericebox.brain.v2.InferenceSettings.SetInference:output_type -> cybericebox.brain.v2.SetInferenceResponse
-	14, // 27: cybericebox.brain.v2.InferenceSettings.ResetInference:output_type -> cybericebox.brain.v2.ResetInferenceResponse
-	17, // 28: cybericebox.brain.v2.InferenceSettings.CheckInference:output_type -> cybericebox.brain.v2.CheckInferenceResponse
-	25, // [25:29] is the sub-list for method output_type
-	21, // [21:25] is the sub-list for method input_type
-	21, // [21:21] is the sub-list for extension type_name
-	21, // [21:21] is the sub-list for extension extendee
-	0,  // [0:21] is the sub-list for field type_name
+	20, // 2: cybericebox.brain.v2.Inference.role_models:type_name -> cybericebox.brain.v2.Inference.RoleModelsEntry
+	27, // 3: cybericebox.brain.v2.Inference.updated_at:type_name -> google.protobuf.Timestamp
+	21, // 4: cybericebox.brain.v2.Inference.role_servers:type_name -> cybericebox.brain.v2.Inference.RoleServersEntry
+	4,  // 5: cybericebox.brain.v2.Inference.role_list:type_name -> cybericebox.brain.v2.Role
+	5,  // 6: cybericebox.brain.v2.Inference.role_groups:type_name -> cybericebox.brain.v2.RoleGroup
+	22, // 7: cybericebox.brain.v2.Role.title:type_name -> cybericebox.brain.v2.Role.TitleEntry
+	23, // 8: cybericebox.brain.v2.Role.about:type_name -> cybericebox.brain.v2.Role.AboutEntry
+	24, // 9: cybericebox.brain.v2.RoleGroup.title:type_name -> cybericebox.brain.v2.RoleGroup.TitleEntry
+	0,  // 10: cybericebox.brain.v2.RoleServer.protocol:type_name -> cybericebox.brain.v2.InferenceProtocol
+	0,  // 11: cybericebox.brain.v2.InferenceChange.protocol:type_name -> cybericebox.brain.v2.InferenceProtocol
+	10, // 12: cybericebox.brain.v2.InferenceChange.role_models:type_name -> cybericebox.brain.v2.RoleModels
+	8,  // 13: cybericebox.brain.v2.InferenceChange.role_servers:type_name -> cybericebox.brain.v2.RoleServers
+	25, // 14: cybericebox.brain.v2.RoleServers.servers:type_name -> cybericebox.brain.v2.RoleServers.ServersEntry
+	0,  // 15: cybericebox.brain.v2.RoleServerChange.protocol:type_name -> cybericebox.brain.v2.InferenceProtocol
+	26, // 16: cybericebox.brain.v2.RoleModels.models:type_name -> cybericebox.brain.v2.RoleModels.ModelsEntry
+	3,  // 17: cybericebox.brain.v2.GetInferenceResponse.inference:type_name -> cybericebox.brain.v2.Inference
+	7,  // 18: cybericebox.brain.v2.SetInferenceRequest.change:type_name -> cybericebox.brain.v2.InferenceChange
+	3,  // 19: cybericebox.brain.v2.SetInferenceResponse.inference:type_name -> cybericebox.brain.v2.Inference
+	3,  // 20: cybericebox.brain.v2.ResetInferenceResponse.inference:type_name -> cybericebox.brain.v2.Inference
+	7,  // 21: cybericebox.brain.v2.CheckInferenceRequest.change:type_name -> cybericebox.brain.v2.InferenceChange
+	2,  // 22: cybericebox.brain.v2.ModelCheck.problem:type_name -> cybericebox.brain.v2.InferenceProblem
+	18, // 23: cybericebox.brain.v2.CheckInferenceResponse.checks:type_name -> cybericebox.brain.v2.ModelCheck
+	6,  // 24: cybericebox.brain.v2.Inference.RoleServersEntry.value:type_name -> cybericebox.brain.v2.RoleServer
+	9,  // 25: cybericebox.brain.v2.RoleServers.ServersEntry.value:type_name -> cybericebox.brain.v2.RoleServerChange
+	11, // 26: cybericebox.brain.v2.InferenceSettings.GetInference:input_type -> cybericebox.brain.v2.GetInferenceRequest
+	13, // 27: cybericebox.brain.v2.InferenceSettings.SetInference:input_type -> cybericebox.brain.v2.SetInferenceRequest
+	15, // 28: cybericebox.brain.v2.InferenceSettings.ResetInference:input_type -> cybericebox.brain.v2.ResetInferenceRequest
+	17, // 29: cybericebox.brain.v2.InferenceSettings.CheckInference:input_type -> cybericebox.brain.v2.CheckInferenceRequest
+	12, // 30: cybericebox.brain.v2.InferenceSettings.GetInference:output_type -> cybericebox.brain.v2.GetInferenceResponse
+	14, // 31: cybericebox.brain.v2.InferenceSettings.SetInference:output_type -> cybericebox.brain.v2.SetInferenceResponse
+	16, // 32: cybericebox.brain.v2.InferenceSettings.ResetInference:output_type -> cybericebox.brain.v2.ResetInferenceResponse
+	19, // 33: cybericebox.brain.v2.InferenceSettings.CheckInference:output_type -> cybericebox.brain.v2.CheckInferenceResponse
+	30, // [30:34] is the sub-list for method output_type
+	26, // [26:30] is the sub-list for method input_type
+	26, // [26:26] is the sub-list for extension type_name
+	26, // [26:26] is the sub-list for extension extendee
+	0,  // [0:26] is the sub-list for field type_name
 }
 
 func init() { file_cybericebox_brain_v2_inference_proto_init() }
@@ -1315,15 +1591,20 @@ func file_cybericebox_brain_v2_inference_proto_init() {
 	if File_cybericebox_brain_v2_inference_proto != nil {
 		return
 	}
-	file_cybericebox_brain_v2_inference_proto_msgTypes[2].OneofWrappers = []any{}
+	file_cybericebox_brain_v2_inference_proto_msgTypes[1].OneofWrappers = []any{
+		(*Role_MainModel)(nil),
+		(*Role_OtherRole)(nil),
+		(*Role_LeftOut)(nil),
+	}
 	file_cybericebox_brain_v2_inference_proto_msgTypes[4].OneofWrappers = []any{}
+	file_cybericebox_brain_v2_inference_proto_msgTypes[6].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cybericebox_brain_v2_inference_proto_rawDesc), len(file_cybericebox_brain_v2_inference_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   19,
+			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

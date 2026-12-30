@@ -58,6 +58,7 @@ type Client struct {
 	controller brainv2.ControllerClient
 	statistics brainv2.CreationStatisticsClient
 	inference  brainv2.InferenceSettingsClient
+	state      brainv2.ServerStateClient
 	http       *http.Client
 }
 
@@ -84,7 +85,8 @@ func New(cfg Config) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Client{cfg: cfg, conn: conn, controller: brainv2.NewControllerClient(conn), statistics: brainv2.NewCreationStatisticsClient(conn), inference: brainv2.NewInferenceSettingsClient(conn), http: newHTTPClient(tlsConfig)}, nil
+	return &Client{cfg: cfg, conn: conn, controller: brainv2.NewControllerClient(conn), statistics: brainv2.NewCreationStatisticsClient(conn), inference: brainv2.NewInferenceSettingsClient(conn),
+		state: brainv2.NewServerStateClient(conn), http: newHTTPClient(tlsConfig)}, nil
 }
 
 // Close ends the connections and every call on the controller.
@@ -191,7 +193,7 @@ func mapRPC(err error) error {
 }
 
 // unary makes a controller call, repeating it while the server says to try again: Retry.Attempts times, and for an
-// UNAVAILABLE as long as wait when it is set (a worker is being started).
+// UNAVAILABLE as long as wait when it is set.
 func unary[T any](ctx context.Context, c *Client, wait time.Duration, call func(context.Context) (T, error)) (T, error) {
 	start := time.Now()
 	for attempt := 0; ; attempt++ {

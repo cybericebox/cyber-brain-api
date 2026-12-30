@@ -1,5 +1,5 @@
 // What creating modules took: how much the models were used, how long the stages lasted, how it ended. Counts only: no
-// text of a chat or of a module, no names in it, no person, no prices.
+// text of a chat or of a module, no names in it, no person.
 //
 // The client asks, Cyber Brain never calls. It serves the calls of the controller's address, with the same certificate,
 // errors and repeats (controller.proto). A client sees the events of its own chats.
@@ -39,13 +39,15 @@ message ListCreationEventsResponse {
 }
 
 message CreationEvent {
+  // Empty for work that belongs to no chat.
   string chat_id = 1;
-  // From 1 within a chat, without gaps; (chat_id, seq) names an event for good.
+  // From 1 within a chat, without gaps; (chat_id, seq) names an event for good. 0 without a chat: such an event has no name
+  // and is only kept from being counted twice by the mark.
   uint64 seq = 2;
   google.protobuf.Timestamp at = 3;
-  // The build of Cyber Brain and the prompts it worked with, to compare one version with another. Opaque.
+  // The version of the server and a mark of how it was set up, to compare one with another. Opaque.
   string brain_version = 4;
-  string prompt_version = 5;
+  string configuration = 5;
 
   // A client ignores an event of a kind it does not know.
   oneof event {
@@ -69,11 +71,11 @@ enum Outcome {
 
 // ModelCall is one request to a model.
 message ModelCall {
-  // conversation, format (the model asked for a part of the format description), repair (it corrects its module) or device
-  // (it writes the image of a machine). A server may add more.
+  // What the call was for: a word to group by. Opaque.
   string purpose = 1;
-  // The role the model was called in, and the model that answered.
-  string seat = 2;
+  // The key of the role the model was called in; empty: the model of the setting, for no single role.
+  string role = 2;
+  // The model that answered.
   string model = 3;
   // Absent when the endpoint did not say, for example when the answer broke off.
   optional int64 input_tokens = 4;
@@ -82,6 +84,10 @@ message ModelCall {
   Outcome outcome = 7;
   // How often the request was sent until it was answered or given up; from 1.
   int32 attempts = 8;
+  // The part of input_tokens the server of the model had read before, which is often cheaper. Absent when it did not say.
+  optional int64 cached_input_tokens = 9;
+  // What the server of the model said the call costs, in the unit it counts in. Absent when it did not say: most do not.
+  optional double cost = 10;
 }
 
 // Stage is one finished stage of a build.
@@ -96,8 +102,8 @@ message Stage {
 
 // ModuleAgreed: the conversation settled on a module. A chat may settle several times.
 message ModuleAgreed {
-  // How often the model had to correct it before it could be read.
-  int32 repairs = 1;
+  // How many more tries it took after the first.
+  int32 retries = 1;
   // It is taken as a draft: problems that keep it from being published remain.
   bool draft = 2;
   // It changes an existing module.
@@ -105,7 +111,7 @@ message ModuleAgreed {
   int32 theory_tasks = 4;
   int32 practice_tasks = 5;
   int32 variants = 6;
-  // Over all variants; to_build are the ones whose image Cyber Brain makes.
+  // Over all variants; to_build are the ones whose image is made with the module.
   int32 devices = 7;
   int32 devices_to_build = 8;
 }

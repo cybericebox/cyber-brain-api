@@ -83,13 +83,48 @@ message Inference {
   string revision = 8;
   // When the client changed it; absent for a default.
   google.protobuf.Timestamp updated_at = 9;
-  // The roles this server knows, for example "conversation" and "machines".
+  // The keys of the roles this server offers. role_list describes them.
   repeated string roles = 10;
   // The client can change it.
   bool changeable = 11;
   // Servers of single roles, by the name of the role. Such a role takes nothing from the fields above, and is not in
   // role_models.
   map<string, RoleServer> role_servers = 12;
+  // The roles of this server in the order to show them. A server may add and drop roles at any time: a client shows what it
+  // gets and depends on no key.
+  repeated Role role_list = 13;
+  // The groups of role_list in the order to show them.
+  repeated RoleGroup role_groups = 14;
+}
+
+// Role is a kind of work that may have a model of its own.
+message Role {
+  // Names the role in every map here. Opaque.
+  string key = 1;
+  // Key of its group; empty: it is in none.
+  string group = 2;
+  // For people, by the code of the language ("en").
+  map<string, string> title = 3;
+  map<string, string> about = 4;
+  // What does the work while the role has no model.
+  oneof without_model {
+    // The model of the setting.
+    bool main_model = 5;
+    // The role with this key, with whatever stands in for that one.
+    string other_role = 6;
+    // Nothing: the server leaves the work out.
+    bool left_out = 7;
+  }
+  // Its model has to accept pictures.
+  bool needs_pictures = 8;
+  // The server keeps a model for the role, but does not use it yet.
+  bool not_in_use = 9;
+}
+
+message RoleGroup {
+  string key = 1;
+  // For people, by the code of the language.
+  map<string, string> title = 2;
 }
 
 // RoleServer is where one role alone has its model.
@@ -178,17 +213,19 @@ enum InferenceProblem {
   INFERENCE_PROBLEM_NOT_UNDERSTOOD = 6;
   // The server says that it has a failure of its own.
   INFERENCE_PROBLEM_SERVER_FAILED = 7;
+  // The model answers, but refuses pictures, which its role needs. A model that takes them without looking is not found out.
+  INFERENCE_PROBLEM_NO_PICTURES = 8;
 }
 
 message ModelCheck {
   string model = 1;
   InferenceProblem problem = 2;
-  // The role whose own server was asked; empty: the server of the setting.
+  // The role the model was tried for: one with a server of its own or with needs of its own. Empty: for no single one.
   string role = 3;
 }
 
 message CheckInferenceResponse {
-  // One for every different model of the setting, and one for every role with a server of its own.
+  // One for every different model of the setting, and one for every role that was tried on its own.
   repeated ModelCheck checks = 1;
   // The models the server of the setting says it has; empty when it does not say.
   repeated string offered_models = 2;

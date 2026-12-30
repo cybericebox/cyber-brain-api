@@ -69,6 +69,10 @@ type Brain struct {
 	inferenceRevision int
 	inferenceProblems map[string]brainv2.InferenceProblem
 	inferenceOffered  []string
+	inferenceRoles    []*brainv2.Role
+	inferenceGroups   []*brainv2.RoleGroup
+
+	state *brainv2.GetServerStateResponse
 }
 
 // Chat is what the fake knows of one chat.
@@ -107,6 +111,8 @@ func Start(tb testing.TB) *Brain {
 	b.inferenceDefault = &brainv2.Inference{
 		Protocol: brainv2.InferenceProtocol_INFERENCE_PROTOCOL_OPENAI, BaseUrl: "https://models.example.com/v1", KeySet: true, Model: "default-model",
 	}
+	b.inferenceRoles, b.inferenceGroups = exampleRoles()
+	b.state = &brainv2.GetServerStateResponse{Version: "test", Limits: &brainv2.Limits{}, Usage: &brainv2.Usage{}}
 	if err := b.makeCA(); err != nil {
 		tb.Fatalf("braintest: %v", err)
 	}
@@ -119,6 +125,7 @@ func Start(tb testing.TB) *Brain {
 	brainv2.RegisterControllerServer(server, &controller{b: b})
 	brainv2.RegisterCreationStatisticsServer(server, &statistics{controller: controller{b: b}})
 	brainv2.RegisterInferenceSettingsServer(server, &inference{controller: controller{b: b}})
+	brainv2.RegisterServerStateServer(server, &serverState{controller: controller{b: b}})
 	go func() { _ = server.Serve(listener) }()
 	tb.Cleanup(func() {
 		server.Stop()
@@ -189,7 +196,7 @@ func (b *Brain) SetCertificateLifetime(d time.Duration) {
 	b.lifetime = d
 }
 
-// SetWakeDelay makes a woken chat answer chat_asleep for that long, as a worker that is starting.
+// SetWakeDelay makes a woken chat answer chat_asleep for that long, as one that is slow to wake.
 func (b *Brain) SetWakeDelay(d time.Duration) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -277,7 +284,7 @@ func (b *Brain) Sleep(id string) {
 	b.DropStreams()
 }
 
-// Move serves a chat at a new address and stops the old one, as a chat woken on another worker.
+// Move serves a chat at a new address and stops the old one, as a chat that a wake has moved.
 func (b *Brain) Move(id string) {
 	b.DropStreams()
 	b.mu.Lock()

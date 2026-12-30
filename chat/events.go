@@ -20,9 +20,6 @@ const (
 	TypePlan        Type = "plan"
 	TypeStep        Type = "step"
 	TypeLog         Type = "log"
-	TypeRun         Type = "run"
-	TypeAction      Type = "action"
-	TypeMeasure     Type = "measure"
 	TypeArchive     Type = "archive"
 	TypeAttachments Type = "attachments"
 	TypeSaved       Type = "saved"
@@ -40,20 +37,6 @@ const (
 	StatusFailed  = "failed"
 	StatusStopped = "stopped"
 	StatusClosed  = "closed"
-)
-
-// The stages of the work (Step.Key, Log.Key). A server may add more.
-const (
-	StepAuthor    = "author"
-	StepBuild     = "build"
-	StepProvision = "provision"
-	StepConfigure = "configure"
-	StepSnapshot  = "snapshot"
-	StepExploit   = "exploit"
-	StepTest      = "test"
-	StepSolve     = "solve"
-	StepGrade     = "grade"
-	StepArchive   = "archive"
 )
 
 // The values of Step.Status.
@@ -124,6 +107,7 @@ type (
 		Name    string `json:"name"`
 		Variant int    `json:"variant,omitempty"`
 	}
+	// Step is a stage of the work. Its Key is opaque: a client shows one it does not know as it is.
 	Step struct {
 		Key      string   `json:"key"`
 		Status   string   `json:"status"`
@@ -139,34 +123,6 @@ type (
 		Key     string   `json:"key"`
 		Line    string   `json:"line"`
 		Subject *Subject `json:"subject,omitempty"`
-	}
-	Run struct {
-		Run     int    `json:"run"`
-		Total   int    `json:"total"`
-		Verdict string `json:"verdict,omitempty"`
-		Actions int    `json:"actions,omitempty"`
-	}
-	// Action with a Key is a tool call within a stage; without one, an action of a test run.
-	Action struct {
-		Key     string `json:"key,omitempty"`
-		Run     int    `json:"run,omitempty"`
-		N       int    `json:"n"`
-		Tool    string `json:"tool,omitempty"`
-		Summary string `json:"summary"`
-		Status  string `json:"status,omitempty"`
-		At      int64  `json:"at,omitempty"`
-		DeadEnd bool   `json:"dead_end,omitempty"`
-		Thought string `json:"thought,omitempty"`
-	}
-	Measure struct {
-		Runs          int      `json:"runs"`
-		Solved        int      `json:"solved"`
-		ActionsMedian *float64 `json:"actions_median"`
-		Band          string   `json:"band,omitempty"`
-		Calibrated    bool     `json:"calibrated"`
-		AITrivial     bool     `json:"ai_trivial"`
-		SolverVersion string   `json:"solver_version,omitempty"`
-		Excluded      int      `json:"excluded,omitempty"`
 	}
 	Archive struct {
 		Name string `json:"name"`
@@ -232,12 +188,6 @@ func (e Event) Decode() (any, error) {
 		out = &Step{}
 	case TypeLog:
 		out = &Log{}
-	case TypeRun:
-		out = &Run{}
-	case TypeAction:
-		out = &Action{}
-	case TypeMeasure:
-		out = &Measure{}
 	case TypeArchive:
 		out = &Archive{}
 	case TypeAttachments:

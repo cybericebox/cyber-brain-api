@@ -1,5 +1,5 @@
 // What creating modules took: how much the models were used, how long the stages lasted, how it ended. Counts only: no
-// text of a chat or of a module, no names in it, no person, no prices.
+// text of a chat or of a module, no names in it, no person.
 //
 // The client asks, Cyber Brain never calls. It serves the calls of the controller's address, with the same certificate,
 // errors and repeats (controller.proto). A client sees the events of its own chats.
@@ -207,14 +207,16 @@ func (x *ListCreationEventsResponse) GetGap() bool {
 }
 
 type CreationEvent struct {
-	state  protoimpl.MessageState `protogen:"open.v1"`
-	ChatId string                 `protobuf:"bytes,1,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
-	// From 1 within a chat, without gaps; (chat_id, seq) names an event for good.
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Empty for work that belongs to no chat.
+	ChatId string `protobuf:"bytes,1,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
+	// From 1 within a chat, without gaps; (chat_id, seq) names an event for good. 0 without a chat: such an event has no name
+	// and is only kept from being counted twice by the mark.
 	Seq uint64                 `protobuf:"varint,2,opt,name=seq,proto3" json:"seq,omitempty"`
 	At  *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=at,proto3" json:"at,omitempty"`
-	// The build of Cyber Brain and the prompts it worked with, to compare one version with another. Opaque.
+	// The version of the server and a mark of how it was set up, to compare one with another. Opaque.
 	BrainVersion  string `protobuf:"bytes,4,opt,name=brain_version,json=brainVersion,proto3" json:"brain_version,omitempty"`
-	PromptVersion string `protobuf:"bytes,5,opt,name=prompt_version,json=promptVersion,proto3" json:"prompt_version,omitempty"`
+	Configuration string `protobuf:"bytes,5,opt,name=configuration,proto3" json:"configuration,omitempty"`
 	// A client ignores an event of a kind it does not know.
 	//
 	// Types that are valid to be assigned to Event:
@@ -289,9 +291,9 @@ func (x *CreationEvent) GetBrainVersion() string {
 	return ""
 }
 
-func (x *CreationEvent) GetPromptVersion() string {
+func (x *CreationEvent) GetConfiguration() string {
 	if x != nil {
-		return x.PromptVersion
+		return x.Configuration
 	}
 	return ""
 }
@@ -415,11 +417,11 @@ func (*CreationEvent_EventsLost) isCreationEvent_Event() {}
 // ModelCall is one request to a model.
 type ModelCall struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// conversation, format (the model asked for a part of the format description), repair (it corrects its module) or device
-	// (it writes the image of a machine). A server may add more.
+	// What the call was for: a word to group by. Opaque.
 	Purpose string `protobuf:"bytes,1,opt,name=purpose,proto3" json:"purpose,omitempty"`
-	// The role the model was called in, and the model that answered.
-	Seat  string `protobuf:"bytes,2,opt,name=seat,proto3" json:"seat,omitempty"`
+	// The key of the role the model was called in; empty: the model of the setting, for no single role.
+	Role string `protobuf:"bytes,2,opt,name=role,proto3" json:"role,omitempty"`
+	// The model that answered.
 	Model string `protobuf:"bytes,3,opt,name=model,proto3" json:"model,omitempty"`
 	// Absent when the endpoint did not say, for example when the answer broke off.
 	InputTokens  *int64  `protobuf:"varint,4,opt,name=input_tokens,json=inputTokens,proto3,oneof" json:"input_tokens,omitempty"`
@@ -427,7 +429,11 @@ type ModelCall struct {
 	DurationMs   int64   `protobuf:"varint,6,opt,name=duration_ms,json=durationMs,proto3" json:"duration_ms,omitempty"`
 	Outcome      Outcome `protobuf:"varint,7,opt,name=outcome,proto3,enum=cybericebox.brain.v2.Outcome" json:"outcome,omitempty"`
 	// How often the request was sent until it was answered or given up; from 1.
-	Attempts      int32 `protobuf:"varint,8,opt,name=attempts,proto3" json:"attempts,omitempty"`
+	Attempts int32 `protobuf:"varint,8,opt,name=attempts,proto3" json:"attempts,omitempty"`
+	// The part of input_tokens the server of the model had read before, which is often cheaper. Absent when it did not say.
+	CachedInputTokens *int64 `protobuf:"varint,9,opt,name=cached_input_tokens,json=cachedInputTokens,proto3,oneof" json:"cached_input_tokens,omitempty"`
+	// What the server of the model said the call costs, in the unit it counts in. Absent when it did not say: most do not.
+	Cost          *float64 `protobuf:"fixed64,10,opt,name=cost,proto3,oneof" json:"cost,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -469,9 +475,9 @@ func (x *ModelCall) GetPurpose() string {
 	return ""
 }
 
-func (x *ModelCall) GetSeat() string {
+func (x *ModelCall) GetRole() string {
 	if x != nil {
-		return x.Seat
+		return x.Role
 	}
 	return ""
 }
@@ -514,6 +520,20 @@ func (x *ModelCall) GetOutcome() Outcome {
 func (x *ModelCall) GetAttempts() int32 {
 	if x != nil {
 		return x.Attempts
+	}
+	return 0
+}
+
+func (x *ModelCall) GetCachedInputTokens() int64 {
+	if x != nil && x.CachedInputTokens != nil {
+		return *x.CachedInputTokens
+	}
+	return 0
+}
+
+func (x *ModelCall) GetCost() float64 {
+	if x != nil && x.Cost != nil {
+		return *x.Cost
 	}
 	return 0
 }
@@ -592,8 +612,8 @@ func (x *Stage) GetErrorCode() string {
 // ModuleAgreed: the conversation settled on a module. A chat may settle several times.
 type ModuleAgreed struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// How often the model had to correct it before it could be read.
-	Repairs int32 `protobuf:"varint,1,opt,name=repairs,proto3" json:"repairs,omitempty"`
+	// How many more tries it took after the first.
+	Retries int32 `protobuf:"varint,1,opt,name=retries,proto3" json:"retries,omitempty"`
 	// It is taken as a draft: problems that keep it from being published remain.
 	Draft bool `protobuf:"varint,2,opt,name=draft,proto3" json:"draft,omitempty"`
 	// It changes an existing module.
@@ -601,7 +621,7 @@ type ModuleAgreed struct {
 	TheoryTasks   int32 `protobuf:"varint,4,opt,name=theory_tasks,json=theoryTasks,proto3" json:"theory_tasks,omitempty"`
 	PracticeTasks int32 `protobuf:"varint,5,opt,name=practice_tasks,json=practiceTasks,proto3" json:"practice_tasks,omitempty"`
 	Variants      int32 `protobuf:"varint,6,opt,name=variants,proto3" json:"variants,omitempty"`
-	// Over all variants; to_build are the ones whose image Cyber Brain makes.
+	// Over all variants; to_build are the ones whose image is made with the module.
 	Devices        int32 `protobuf:"varint,7,opt,name=devices,proto3" json:"devices,omitempty"`
 	DevicesToBuild int32 `protobuf:"varint,8,opt,name=devices_to_build,json=devicesToBuild,proto3" json:"devices_to_build,omitempty"`
 	unknownFields  protoimpl.UnknownFields
@@ -638,9 +658,9 @@ func (*ModuleAgreed) Descriptor() ([]byte, []int) {
 	return file_cybericebox_brain_v2_statistics_proto_rawDescGZIP(), []int{5}
 }
 
-func (x *ModuleAgreed) GetRepairs() int32 {
+func (x *ModuleAgreed) GetRetries() int32 {
 	if x != nil {
-		return x.Repairs
+		return x.Retries
 	}
 	return 0
 }
@@ -878,13 +898,13 @@ const file_cybericebox_brain_v2_statistics_proto_rawDesc = "" +
 	"\x06events\x18\x01 \x03(\v2#.cybericebox.brain.v2.CreationEventR\x06events\x12\x12\n" +
 	"\x04next\x18\x02 \x01(\tR\x04next\x12\x12\n" +
 	"\x04more\x18\x03 \x01(\bR\x04more\x12\x10\n" +
-	"\x03gap\x18\x04 \x01(\bR\x03gap\"\xa4\x05\n" +
+	"\x03gap\x18\x04 \x01(\bR\x03gap\"\xa3\x05\n" +
 	"\rCreationEvent\x12\x17\n" +
 	"\achat_id\x18\x01 \x01(\tR\x06chatId\x12\x10\n" +
 	"\x03seq\x18\x02 \x01(\x04R\x03seq\x12*\n" +
 	"\x02at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12#\n" +
-	"\rbrain_version\x18\x04 \x01(\tR\fbrainVersion\x12%\n" +
-	"\x0eprompt_version\x18\x05 \x01(\tR\rpromptVersion\x12@\n" +
+	"\rbrain_version\x18\x04 \x01(\tR\fbrainVersion\x12$\n" +
+	"\rconfiguration\x18\x05 \x01(\tR\rconfiguration\x12@\n" +
 	"\n" +
 	"model_call\x18\n" +
 	" \x01(\v2\x1f.cybericebox.brain.v2.ModelCallH\x00R\tmodelCall\x123\n" +
@@ -895,19 +915,24 @@ const file_cybericebox_brain_v2_statistics_proto_rawDesc = "" +
 	"\x10module_not_saved\x18\x0f \x01(\v2$.cybericebox.brain.v2.ModuleNotSavedH\x00R\x0emoduleNotSaved\x12C\n" +
 	"\vevents_lost\x18\x10 \x01(\v2 .cybericebox.brain.v2.EventsLostH\x00R\n" +
 	"eventsLostB\a\n" +
-	"\x05event\"\xba\x02\n" +
+	"\x05event\"\xa9\x03\n" +
 	"\tModelCall\x12\x18\n" +
 	"\apurpose\x18\x01 \x01(\tR\apurpose\x12\x12\n" +
-	"\x04seat\x18\x02 \x01(\tR\x04seat\x12\x14\n" +
+	"\x04role\x18\x02 \x01(\tR\x04role\x12\x14\n" +
 	"\x05model\x18\x03 \x01(\tR\x05model\x12&\n" +
 	"\finput_tokens\x18\x04 \x01(\x03H\x00R\vinputTokens\x88\x01\x01\x12(\n" +
 	"\routput_tokens\x18\x05 \x01(\x03H\x01R\foutputTokens\x88\x01\x01\x12\x1f\n" +
 	"\vduration_ms\x18\x06 \x01(\x03R\n" +
 	"durationMs\x127\n" +
 	"\aoutcome\x18\a \x01(\x0e2\x1d.cybericebox.brain.v2.OutcomeR\aoutcome\x12\x1a\n" +
-	"\battempts\x18\b \x01(\x05R\battemptsB\x0f\n" +
+	"\battempts\x18\b \x01(\x05R\battempts\x123\n" +
+	"\x13cached_input_tokens\x18\t \x01(\x03H\x02R\x11cachedInputTokens\x88\x01\x01\x12\x17\n" +
+	"\x04cost\x18\n" +
+	" \x01(\x01H\x03R\x04cost\x88\x01\x01B\x0f\n" +
 	"\r_input_tokensB\x10\n" +
-	"\x0e_output_tokens\"\x92\x01\n" +
+	"\x0e_output_tokensB\x16\n" +
+	"\x14_cached_input_tokensB\a\n" +
+	"\x05_cost\"\x92\x01\n" +
 	"\x05Stage\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x1f\n" +
 	"\vduration_ms\x18\x02 \x01(\x03R\n" +
@@ -916,7 +941,7 @@ const file_cybericebox_brain_v2_statistics_proto_rawDesc = "" +
 	"\n" +
 	"error_code\x18\x04 \x01(\tR\terrorCode\"\xfc\x01\n" +
 	"\fModuleAgreed\x12\x18\n" +
-	"\arepairs\x18\x01 \x01(\x05R\arepairs\x12\x14\n" +
+	"\aretries\x18\x01 \x01(\x05R\aretries\x12\x14\n" +
 	"\x05draft\x18\x02 \x01(\bR\x05draft\x12\x12\n" +
 	"\x04edit\x18\x03 \x01(\bR\x04edit\x12!\n" +
 	"\ftheory_tasks\x18\x04 \x01(\x05R\vtheoryTasks\x12%\n" +

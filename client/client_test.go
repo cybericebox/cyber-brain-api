@@ -337,7 +337,7 @@ func TestEventsResumeAndEnd(t *testing.T) {
 		}
 		switch len(seqs) {
 		case 1:
-			_, emitErr := brain.Emit(id, chat.TypeStep, chat.Step{Key: chat.StepTest, Status: chat.StepRunning, Subject: &chat.Subject{Kind: chat.SubjectDevice, Name: "web"}})
+			_, emitErr := brain.Emit(id, chat.TypeStep, chat.Step{Key: "second", Status: chat.StepRunning, Subject: &chat.Subject{Kind: chat.SubjectDevice, Name: "web"}})
 			must(t, emitErr)
 		case 2:
 			brain.DropStreams()
