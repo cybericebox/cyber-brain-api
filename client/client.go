@@ -59,6 +59,7 @@ type Client struct {
 	statistics brainv2.CreationStatisticsClient
 	inference  brainv2.InferenceSettingsClient
 	state      brainv2.ServerStateClient
+	runs       brainv2.RunsClient
 	http       *http.Client
 }
 
@@ -86,7 +87,7 @@ func New(cfg Config) (*Client, error) {
 		return nil, err
 	}
 	return &Client{cfg: cfg, conn: conn, controller: brainv2.NewControllerClient(conn), statistics: brainv2.NewCreationStatisticsClient(conn), inference: brainv2.NewInferenceSettingsClient(conn),
-		state: brainv2.NewServerStateClient(conn), http: newHTTPClient(tlsConfig)}, nil
+		state: brainv2.NewServerStateClient(conn), runs: brainv2.NewRunsClient(conn), http: newHTTPClient(tlsConfig)}, nil
 }
 
 // Close ends the connections and every call on the controller.

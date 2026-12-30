@@ -34,6 +34,11 @@ type Chat struct {
 	onAddress func(ChatRef)
 	// wakingUntil: a chat woken lately may not answer yet.
 	wakingUntil time.Time
+
+	// base is where the server keeps it, over says which event is the last, and a run (never woken) differs in both.
+	base  string
+	over  func(chat.Event) bool
+	wakes bool
 }
 
 func (ch *Chat) waking() bool {
@@ -56,7 +61,10 @@ func (c *Client) Chat(ref ChatRef) (*Chat, error) {
 	if err := validAddress(ref.Address); err != nil {
 		return nil, err
 	}
-	return &Chat{client: c, id: ref.ID, subject: ref.Subject, address: ref.Address, removeAt: ref.RemoveAt}, nil
+	return &Chat{
+		client: c, id: ref.ID, subject: ref.Subject, address: ref.Address, removeAt: ref.RemoveAt,
+		base: chat.BasePath, over: closedChat, wakes: true,
+	}, nil
 }
 
 // Ref is what to store about the chat.
@@ -134,7 +142,7 @@ func (ch *Chat) doTracked(ctx context.Context, in call) (resp *http.Response, un
 		last = err
 		notAnswering := errors.Is(err, chat.ErrAsleep) || (!sent && errors.Is(err, chat.ErrUnreachable))
 		waiting := ch.waking()
-		if notAnswering && !waiting && !woken {
+		if notAnswering && !waiting && !woken && ch.wakes {
 			woken = true
 			if wakeErr := ch.Wake(ctx); wakeErr != nil {
 				if errors.Is(wakeErr, chat.ErrNotFound) {
@@ -171,7 +179,7 @@ func (ch *Chat) try(ctx context.Context, in call) (resp *http.Response, sent boo
 		ctx, cancel = context.WithTimeout(ctx, ch.client.cfg.CallTimeout)
 	}
 	ref := ch.Ref()
-	url := "https://" + ref.Address + chat.BasePath + ref.ID + in.path
+	url := "https://" + ref.Address + ch.base + ref.ID + in.path
 	var body io.ReadCloser
 	if in.body != nil {
 		if body, err = in.body(); err != nil {

@@ -142,8 +142,13 @@ type Limits struct {
 	RemoveAfter *durationpb.Duration `protobuf:"bytes,7,opt,name=remove_after,json=removeAfter,proto3" json:"remove_after,omitempty"`
 	// How long the statistics are kept.
 	StatisticsKept *durationpb.Duration `protobuf:"bytes,8,opt,name=statistics_kept,json=statisticsKept,proto3" json:"statistics_kept,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Runs of everybody that may go on at once, and of one subject. 0 at once: the server makes no runs.
+	Runs           *int32 `protobuf:"varint,9,opt,name=runs,proto3,oneof" json:"runs,omitempty"`
+	RunsPerSubject *int32 `protobuf:"varint,10,opt,name=runs_per_subject,json=runsPerSubject,proto3,oneof" json:"runs_per_subject,omitempty"`
+	// How long a run may last.
+	RunLongest    *durationpb.Duration `protobuf:"bytes,11,opt,name=run_longest,json=runLongest,proto3" json:"run_longest,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Limits) Reset() {
@@ -232,6 +237,27 @@ func (x *Limits) GetStatisticsKept() *durationpb.Duration {
 	return nil
 }
 
+func (x *Limits) GetRuns() int32 {
+	if x != nil && x.Runs != nil {
+		return *x.Runs
+	}
+	return 0
+}
+
+func (x *Limits) GetRunsPerSubject() int32 {
+	if x != nil && x.RunsPerSubject != nil {
+		return *x.RunsPerSubject
+	}
+	return 0
+}
+
+func (x *Limits) GetRunLongest() *durationpb.Duration {
+	if x != nil {
+		return x.RunLongest
+	}
+	return nil
+}
+
 // Usage is what of the limits is used, by the chats of all clients of the server.
 type Usage struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
@@ -239,6 +265,7 @@ type Usage struct {
 	ChatsAsleep int32                  `protobuf:"varint,2,opt,name=chats_asleep,json=chatsAsleep,proto3" json:"chats_asleep,omitempty"`
 	// Set aside for the chats, whether they fill it or not.
 	DiskBytes     int64 `protobuf:"varint,3,opt,name=disk_bytes,json=diskBytes,proto3" json:"disk_bytes,omitempty"`
+	Runs          int32 `protobuf:"varint,4,opt,name=runs,proto3" json:"runs,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -294,6 +321,13 @@ func (x *Usage) GetDiskBytes() int64 {
 	return 0
 }
 
+func (x *Usage) GetRuns() int32 {
+	if x != nil {
+		return x.Runs
+	}
+	return 0
+}
+
 var File_cybericebox_brain_v2_state_proto protoreflect.FileDescriptor
 
 const file_cybericebox_brain_v2_state_proto_rawDesc = "" +
@@ -303,7 +337,7 @@ const file_cybericebox_brain_v2_state_proto_rawDesc = "" +
 	"\x16GetServerStateResponse\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x124\n" +
 	"\x06limits\x18\x02 \x01(\v2\x1c.cybericebox.brain.v2.LimitsR\x06limits\x121\n" +
-	"\x05usage\x18\x03 \x01(\v2\x1b.cybericebox.brain.v2.UsageR\x05usage\"\xf8\x03\n" +
+	"\x05usage\x18\x03 \x01(\v2\x1b.cybericebox.brain.v2.UsageR\x05usage\"\x9a\x05\n" +
 	"\x06Limits\x12/\n" +
 	"\x11chats_per_subject\x18\x01 \x01(\x05H\x00R\x0fchatsPerSubject\x88\x01\x01\x12/\n" +
 	"\x11awake_per_subject\x18\x02 \x01(\x05H\x01R\x0fawakePerSubject\x88\x01\x01\x12\x19\n" +
@@ -314,18 +348,26 @@ const file_cybericebox_brain_v2_state_proto_rawDesc = "" +
 	"\vsleep_after\x18\x06 \x01(\v2\x19.google.protobuf.DurationR\n" +
 	"sleepAfter\x12<\n" +
 	"\fremove_after\x18\a \x01(\v2\x19.google.protobuf.DurationR\vremoveAfter\x12B\n" +
-	"\x0fstatistics_kept\x18\b \x01(\v2\x19.google.protobuf.DurationR\x0estatisticsKeptB\x14\n" +
+	"\x0fstatistics_kept\x18\b \x01(\v2\x19.google.protobuf.DurationR\x0estatisticsKept\x12\x17\n" +
+	"\x04runs\x18\t \x01(\x05H\x05R\x04runs\x88\x01\x01\x12-\n" +
+	"\x10runs_per_subject\x18\n" +
+	" \x01(\x05H\x06R\x0erunsPerSubject\x88\x01\x01\x12:\n" +
+	"\vrun_longest\x18\v \x01(\v2\x19.google.protobuf.DurationR\n" +
+	"runLongestB\x14\n" +
 	"\x12_chats_per_subjectB\x14\n" +
 	"\x12_awake_per_subjectB\b\n" +
 	"\x06_awakeB\r\n" +
 	"\v_disk_bytesB\x16\n" +
-	"\x14_disk_bytes_per_chat\"j\n" +
+	"\x14_disk_bytes_per_chatB\a\n" +
+	"\x05_runsB\x13\n" +
+	"\x11_runs_per_subject\"~\n" +
 	"\x05Usage\x12\x1f\n" +
 	"\vchats_awake\x18\x01 \x01(\x05R\n" +
 	"chatsAwake\x12!\n" +
 	"\fchats_asleep\x18\x02 \x01(\x05R\vchatsAsleep\x12\x1d\n" +
 	"\n" +
-	"disk_bytes\x18\x03 \x01(\x03R\tdiskBytes2z\n" +
+	"disk_bytes\x18\x03 \x01(\x03R\tdiskBytes\x12\x12\n" +
+	"\x04runs\x18\x04 \x01(\x05R\x04runs2z\n" +
 	"\vServerState\x12k\n" +
 	"\x0eGetServerState\x12+.cybericebox.brain.v2.GetServerStateRequest\x1a,.cybericebox.brain.v2.GetServerStateResponseBIZGgithub.com/cybericebox/cyber-brain-api/gen/cybericebox/brain/v2;brainv2b\x06proto3"
 
@@ -355,13 +397,14 @@ var file_cybericebox_brain_v2_state_proto_depIdxs = []int32{
 	4, // 2: cybericebox.brain.v2.Limits.sleep_after:type_name -> google.protobuf.Duration
 	4, // 3: cybericebox.brain.v2.Limits.remove_after:type_name -> google.protobuf.Duration
 	4, // 4: cybericebox.brain.v2.Limits.statistics_kept:type_name -> google.protobuf.Duration
-	0, // 5: cybericebox.brain.v2.ServerState.GetServerState:input_type -> cybericebox.brain.v2.GetServerStateRequest
-	1, // 6: cybericebox.brain.v2.ServerState.GetServerState:output_type -> cybericebox.brain.v2.GetServerStateResponse
-	6, // [6:7] is the sub-list for method output_type
-	5, // [5:6] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	4, // 5: cybericebox.brain.v2.Limits.run_longest:type_name -> google.protobuf.Duration
+	0, // 6: cybericebox.brain.v2.ServerState.GetServerState:input_type -> cybericebox.brain.v2.GetServerStateRequest
+	1, // 7: cybericebox.brain.v2.ServerState.GetServerState:output_type -> cybericebox.brain.v2.GetServerStateResponse
+	7, // [7:8] is the sub-list for method output_type
+	6, // [6:7] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_cybericebox_brain_v2_state_proto_init() }

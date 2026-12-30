@@ -11,4 +11,8 @@ const (
 	LimitAwake Limit = "TOO_MANY_AWAKE"
 	// LimitDisk: there is no room for another chat of anybody.
 	LimitDisk Limit = "DISK_FULL"
+	// LimitRuns: the subject has as many runs as one may have.
+	LimitRuns Limit = "TOO_MANY_RUNS"
+	// LimitAllRuns: as many runs of everybody are going on as may be at once.
+	LimitAllRuns Limit = "RUNS_FULL"
 )

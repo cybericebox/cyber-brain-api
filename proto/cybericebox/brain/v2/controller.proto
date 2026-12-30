@@ -35,7 +35,7 @@
 // VERSIONING. A new field, message or method is a compatible change. A change that breaks a caller is a new package.
 //
 // STATISTICS of creating modules (statistics.proto), the source of the models (inference.proto) and the state of the server
-// (state.proto) are services of their own at the same address.
+// (state.proto) are services of their own at the same address, and so are the runs (runs.proto).
 
 syntax = "proto3";
 

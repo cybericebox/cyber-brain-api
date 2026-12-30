@@ -42,6 +42,11 @@ message Limits {
   google.protobuf.Duration remove_after = 7;
   // How long the statistics are kept.
   google.protobuf.Duration statistics_kept = 8;
+  // Runs of everybody that may go on at once, and of one subject. 0 at once: the server makes no runs.
+  optional int32 runs = 9;
+  optional int32 runs_per_subject = 10;
+  // How long a run may last.
+  google.protobuf.Duration run_longest = 11;
 }
 
 // Usage is what of the limits is used, by the chats of all clients of the server.
@@ -50,4 +55,5 @@ message Usage {
   int32 chats_asleep = 2;
   // Set aside for the chats, whether they fill it or not.
   int64 disk_bytes = 3;
+  int32 runs = 4;
 }
