@@ -74,9 +74,10 @@ type Brain struct {
 
 	state *brainv2.GetServerStateResponse
 
-	runs     map[string]*fakeRun
-	runDelay time.Duration
-	runUse   *brainv2.EndRunResponse
+	runs      map[string]*fakeRun
+	runDelay  time.Duration
+	noNetwork bool
+	runUse    *brainv2.EndRunResponse
 }
 
 // Chat is what the fake knows of one chat.

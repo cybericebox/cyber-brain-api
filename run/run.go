@@ -102,6 +102,12 @@ type StartRequest struct {
 	Text string `json:"text"`
 }
 
+// NetworkRequest is the body of PUT network.
+type NetworkRequest struct {
+	// WireGuard is the text of a client's configuration, with its private key.
+	WireGuard string `json:"wireguard"`
+}
+
 // JudgeRequest is the body of POST answers/{number}.
 type JudgeRequest struct {
 	Judgement Judgement `json:"judgement"`

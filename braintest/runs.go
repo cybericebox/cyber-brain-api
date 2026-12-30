@@ -26,6 +26,8 @@ import (
 type Run struct {
 	ID, Subject, Address string
 	Files                map[string][]byte
+	// Network is the configuration it joined the network of the task with, "" without one.
+	Network string
 	// Text is the text it was started with, "" before.
 	Text       string
 	Judgements map[int]run.Judgement
@@ -48,6 +50,13 @@ func (b *Brain) SetRunDelay(d time.Duration) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.runDelay = d
+}
+
+// RefuseNetwork makes every run answer that the network of the task does not answer, until it is called with false.
+func (b *Brain) RefuseNetwork(refuse bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.noNetwork = refuse
 }
 
 // SetRunUse sets what EndRun answers.
@@ -174,6 +183,7 @@ func (b *Brain) runHandler(id string) http.Handler {
 		})
 	}
 	route("PUT", "/files/{name...}", b.putRunFile)
+	route("PUT", "/network", b.joinNetwork)
 	route("POST", "/start", b.startRun)
 	route("GET", "/events", b.runEvents)
 	route("POST", "/answers/{number}", b.judge)
@@ -195,6 +205,24 @@ func (b *Brain) putRunFile(w http.ResponseWriter, r *http.Request, one *fakeRun)
 		fail(w, http.StatusConflict, run.CodeStarted)
 	default:
 		one.Files[name] = data
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func (b *Brain) joinNetwork(w http.ResponseWriter, r *http.Request, one *fakeRun) {
+	var in run.NetworkRequest
+	bad := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in) != nil || in.WireGuard == ""
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	switch {
+	case bad:
+		fail(w, http.StatusBadRequest, chat.CodeBadRequest)
+	case one.Text != "" && one.Network != in.WireGuard:
+		fail(w, http.StatusConflict, run.CodeStarted)
+	case b.noNetwork:
+		fail(w, http.StatusUnprocessableEntity, chat.CodeNoNetwork)
+	default:
+		one.Network = in.WireGuard
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
