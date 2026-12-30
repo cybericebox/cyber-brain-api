@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/cybericebox/cyber-brain-api/chat"
+	"github.com/cybericebox/cyber-brain-api/run"
 )
 
 func discardLog() *log.Logger { return log.New(io.Discard, "", 0) }
@@ -63,6 +64,7 @@ func (b *Brain) handler(id string) http.Handler {
 	route("GET /archive", b.getArchive)
 	route("POST /save", b.save)
 	route("POST /save_failed", b.saveFailed)
+	route("POST /checks", b.checked)
 	return mux
 }
 
@@ -324,6 +326,35 @@ func (b *Brain) saveFailed(w http.ResponseWriter, r *http.Request, c *fakeChat) 
 		c.SaveFailures = append(c.SaveFailures, in)
 		_, _ = c.emit(chat.TypeSaveFailed, in)
 	})
+}
+
+func (b *Brain) checked(w http.ResponseWriter, r *http.Request, c *fakeChat) {
+	var in run.CheckRequest
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in) != nil || in.CheckID == "" ||
+		len(in.Reports) == 0 || len(in.Reports) > run.MaxReports {
+		fail(w, http.StatusBadRequest, chat.CodeBadRequest)
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if slices.ContainsFunc(c.Checks, func(one run.CheckRequest) bool { return one.CheckID == in.CheckID }) {
+		w.WriteHeader(http.StatusAccepted)
+		return
+	}
+	if c.archive == nil {
+		fail(w, http.StatusConflict, chat.CodeNotReady)
+		return
+	}
+	if busy(w, c) {
+		return
+	}
+	c.Checks = append(c.Checks, in)
+	short := chat.Check{ID: in.CheckID}
+	for _, one := range in.Reports {
+		short.Tasks = append(short.Tasks, one.Checked())
+	}
+	_, _ = c.emit(chat.TypeCheck, short)
+	w.WriteHeader(http.StatusAccepted)
 }
 
 func (b *Brain) outcome(w http.ResponseWriter, r *http.Request, c *fakeChat, into any, valid func() bool, apply func()) {

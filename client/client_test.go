@@ -18,6 +18,7 @@ import (
 	"github.com/cybericebox/cyber-brain-api/chat"
 	"github.com/cybericebox/cyber-brain-api/client"
 	brainv2 "github.com/cybericebox/cyber-brain-api/gen/cybericebox/brain/v2"
+	"github.com/cybericebox/cyber-brain-api/run"
 )
 
 const subject = "subject-1"
@@ -248,6 +249,17 @@ func TestAChatFromSourceToSave(t *testing.T) {
 	must(t, ch.SaveFailed(ctx, chat.SaveFailure{Code: "90201", Message: "refused", Context: map[string]any{"field": "name"}}))
 	must(t, ch.Saved(ctx, "exercise-1"))
 	state, _ = brain.Chat(id)
+	report := run.Report{Task: "site", Result: run.Result{Verdict: "gave_up", CleanEnd: true, Steps: 9}}
+	for range 2 { // the answer to the first may have been lost
+		must(t, ch.Checked(ctx, "check-1", []run.Report{report}))
+	}
+	if err := ch.Checked(ctx, "check-2", nil); !errors.Is(err, chat.ErrBadRequest) {
+		t.Fatalf("a check of nothing: %v", err)
+	}
+	state, _ = brain.Chat(ch.Ref().ID)
+	if len(state.Checks) != 1 || state.Checks[0].Reports[0].Result.Steps != 9 {
+		t.Fatalf("the checks: %+v", state.Checks)
+	}
 	if !slices.Equal(state.Saved, []string{"exercise-1"}) || state.SaveFailures[0].Context["field"] != "name" {
 		t.Fatalf("%+v", state)
 	}
