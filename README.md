@@ -363,6 +363,7 @@ return ctx.Err()
 - A run may take minutes to come up; the first call waits for it. Nothing wakes a run that is over.
 - Store `Ref()` and the last event number, and go on after a restart with `Client.Run(ref)`.
 - `Result.CleanEnd` false means that something else than the task ended the run: do not count it.
+- To check a module that a chat has built, solve its tasks with runs, collect each with a `run.Recorder` and give the reports to `Chat.Checked`: the chat explains them to the author and proposes a correction when the module needs one. A chat asks for such a check itself with the event `check_asked`; whether to make it is up to you.
 
 ## Errors
 

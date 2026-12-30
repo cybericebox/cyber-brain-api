@@ -224,6 +224,33 @@ paths:
       responses:
         "202": { description: taken }
         default: { $ref: "#/components/responses/Error" }
+  /checks:
+    post:
+      operationId: checked
+      summary: How a check of the finished module went
+      description: |
+        The client had the tasks of the module solved (runs, run.openapi.yaml) and tells the chat what came out. Emits a `check`
+        event; the chat then answers with a message as to one of the author, and may agree on a corrected module, which
+        `start` builds. A repeat with the same id is taken again and does nothing. 409 not_ready before there is an archive,
+        409 busy while the chat is replying or building.
+      parameters: [ { $ref: "#/components/parameters/Subject" } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [check_id, reports]
+              properties:
+                check_id: { type: string, minLength: 1, maxLength: 128 }
+                reports:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items: { $ref: "#/components/schemas/Report" }
+      responses:
+        "202": { description: taken }
+        default: { $ref: "#/components/responses/Error" }
   /save_failed:
     post:
       operationId: saveFailed
@@ -281,6 +308,28 @@ components:
         code: { type: string, description: a stable code of the client }
         message: { type: string }
         context: { type: object }
+    Report:
+      type: object
+      description: one finished run. Send the first and the last steps of a long one, with short previews; 4 MiB in all are taken.
+      required: [task, result]
+      properties:
+        task: { type: string, minLength: 1, description: the name of the task in the module }
+        variant: { type: integer, minimum: 1, description: absent when the module has one variant }
+        answers:
+          type: array
+          items:
+            type: object
+            required: [value, judgement]
+            properties:
+              value: { type: string }
+              judgement: { enum: [accepted, rejected, unknown] }
+        steps:
+          type: array
+          description: the events "step" of the run
+          items: { type: object }
+        result:
+          type: object
+          description: the event "result" of the run
     Subject:
       type: object
       description: what a step or a log line is about
@@ -398,6 +447,32 @@ components:
             code: { type: string }
             message: { type: string }
             context: { type: object }
+        - title: check_asked
+          description: |
+            The chat wants the built module checked by solving it. The client decides whether and how, and answers with `checks`.
+            tasks are names of tasks; without them all are meant.
+          properties:
+            type: { const: check_asked }
+            tasks: { type: array, items: { type: string } }
+        - title: check
+          description: a check the chat was told of
+          required: [id, tasks]
+          properties:
+            type: { const: check }
+            id: { type: string }
+            tasks:
+              type: array
+              items:
+                type: object
+                required: [task, verdict, solved, clean_end, steps, duration_ms]
+                properties:
+                  task: { type: string }
+                  variant: { type: integer }
+                  verdict: { type: string }
+                  solved: { type: boolean }
+                  clean_end: { type: boolean, description: false means that the run says nothing about the task }
+                  steps: { type: integer }
+                  duration_ms: { type: integer }
         - title: error
           required: [message]
           properties:

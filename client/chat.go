@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/cybericebox/cyber-brain-api/chat"
+	"github.com/cybericebox/cyber-brain-api/run"
 )
 
 // Chat is one chat. It is safe for concurrent use.
@@ -353,6 +354,16 @@ func (ch *Chat) SaveFailed(ctx context.Context, failure chat.SaveFailure) error 
 		return fmt.Errorf("client: a save failure without a code: %w", chat.ErrBadRequest)
 	}
 	return ch.post(ctx, "/save_failed", failure)
+}
+
+// Checked tells the chat how a check of its module went: what the runs of its tasks came to. The chat answers with a message, and
+// may agree on a corrected module, which Start builds. checkID makes a repeat harmless. chat.ErrNotReady: no module is built
+// yet; chat.ErrBusy: the chat is replying or building, try again after it.
+func (ch *Chat) Checked(ctx context.Context, checkID string, reports []run.Report) error {
+	if checkID == "" || len(reports) == 0 || len(reports) > run.MaxReports {
+		return fmt.Errorf("client: a check needs an id and 1 to %d reports: %w", run.MaxReports, chat.ErrBadRequest)
+	}
+	return ch.post(ctx, "/checks", run.CheckRequest{CheckID: checkID, Reports: reports})
 }
 
 // PutAttachment uploads one file under an id of the caller and returns the id; empty takes a random one, good for the

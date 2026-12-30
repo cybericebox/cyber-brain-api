@@ -24,6 +24,8 @@ const (
 	TypeAttachments Type = "attachments"
 	TypeSaved       Type = "saved"
 	TypeSaveFailed  Type = "save_failed"
+	TypeCheckAsked  Type = "check_asked"
+	TypeCheck       Type = "check"
 	TypeError       Type = "error"
 )
 
@@ -139,6 +141,26 @@ type (
 	Saved struct {
 		ExerciseID string `json:"exercise_id"`
 	}
+	// CheckAsked: the author and the chat want the module checked by solving it. The client decides, makes the runs and brings
+	// what came out with Chat.Checked. Tasks are names of tasks; empty means all of them.
+	CheckAsked struct {
+		Tasks []string `json:"tasks,omitempty"`
+	}
+	// Check is a check the chat was told of. The chat answers it with a message.
+	Check struct {
+		ID    string        `json:"id"`
+		Tasks []CheckedTask `json:"tasks"`
+	}
+	// CheckedTask is one run of a check in short. With CleanEnd false it says nothing about the task.
+	CheckedTask struct {
+		Task       string `json:"task"`
+		Variant    int    `json:"variant,omitempty"`
+		Verdict    string `json:"verdict"`
+		Solved     bool   `json:"solved"`
+		CleanEnd   bool   `json:"clean_end"`
+		Steps      int    `json:"steps"`
+		DurationMS int64  `json:"duration_ms"`
+	}
 	Failure struct {
 		Message string `json:"message"`
 		// Code is stable, for example FailureInferenceNotSet; empty when there is nothing special to say.
@@ -196,6 +218,10 @@ func (e Event) Decode() (any, error) {
 		out = &Saved{}
 	case TypeSaveFailed:
 		out = &SaveFailure{}
+	case TypeCheckAsked:
+		out = &CheckAsked{}
+	case TypeCheck:
+		out = &Check{}
 	case TypeError:
 		out = &Failure{}
 	default:

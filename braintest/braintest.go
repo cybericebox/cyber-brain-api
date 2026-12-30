@@ -32,6 +32,7 @@ import (
 
 	"github.com/cybericebox/cyber-brain-api/chat"
 	brainv2 "github.com/cybericebox/cyber-brain-api/gen/cybericebox/brain/v2"
+	"github.com/cybericebox/cyber-brain-api/run"
 )
 
 // Tenant is the tenant every enrolled client gets.
@@ -95,6 +96,7 @@ type Chat struct {
 	Attachments          map[string][]byte // by attachment id
 	Saved                []string
 	SaveFailures         []chat.SaveFailure
+	Checks               []run.CheckRequest
 }
 
 type fakeChat struct {
@@ -276,6 +278,7 @@ func (b *Brain) Chat(id string) (Chat, bool) {
 	out.Messages = slices.Clone(out.Messages)
 	out.Saved = slices.Clone(out.Saved)
 	out.SaveFailures = slices.Clone(out.SaveFailures)
+	out.Checks = slices.Clone(out.Checks)
 	out.Attachments = map[string][]byte{}
 	for k, v := range c.Attachments {
 		out.Attachments[k] = v
