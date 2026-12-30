@@ -65,6 +65,9 @@ type Result struct {
 	// it was, in a few words.
 	CleanEnd bool   `json:"clean_end"`
 	Reason   string `json:"reason,omitempty"`
+	// ExpectedMinutes is an estimate of how long a person of the level of the task needs for it, not how long the run took; 0
+	// when there is none.
+	ExpectedMinutes int `json:"expected_minutes,omitempty"`
 }
 
 // Decode gives the *Step, *Answer or *Result of the event, nil for a type this version does not know.
