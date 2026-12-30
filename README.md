@@ -322,6 +322,47 @@ return err // chat.ErrConflict: somebody else changed it meanwhile
 - `GetRoleList` describes the roles that may have a model of their own: title, explanation, what stands in for the role without one, whether it needs pictures. Show what you get and depend on no key: a server adds and drops roles.
 - A server without this setting answers `codes.Unimplemented` (`status.Code(err)`).
 
+## Runs
+
+A run lets Cyber Brain work through one task the way a participant does. The task stays yours: you prepare what it needs, give its text and files, and judge the answers. The right answer is never asked for.
+
+```go
+one, err := c.StartRun(ctx, "person-1", requestID) // the same request id gives the same run
+if err != nil {
+	return err // client.LimitOf: as many runs as there may be
+}
+defer func() { _, _ = one.End(context.WithoutCancel(ctx)) }() // a finished run still takes its place
+if err = one.Start(ctx, "The text of the task"); err != nil { // PutFile before it, when there are files
+	return err
+}
+for event, err := range one.Events(ctx, 0) {
+	if err != nil {
+		return err
+	}
+	payload, err := event.Decode()
+	if err != nil {
+		return err
+	}
+	switch v := payload.(type) {
+	case *run.Answer:
+		judgement := run.Rejected
+		if isRight(v.Value) {
+			judgement = run.Accepted
+		}
+		if err = one.Judge(ctx, v.Number, judgement); err != nil {
+			return err
+		}
+	case *run.Result:
+		fmt.Println(v.Verdict, v.Solved)
+	}
+}
+return ctx.Err()
+```
+
+- A run may take minutes to come up; the first call waits for it. Nothing wakes a run that is over.
+- Store `Ref()` and the last event number, and go on after a restart with `Client.Run(ref)`.
+- `Result.CleanEnd` false means that something else than the task ended the run: do not count it.
+
 ## Errors
 
 Compare with `errors.Is`. Calls that may succeed when repeated were already repeated with backoff before you see the error.
@@ -414,9 +455,11 @@ func TestYourCode(t *testing.T) {
 |---|---|
 | [controller.proto](proto/cybericebox/brain/v2/controller.proto) | gRPC: certificates, opening, waking and closing chats |
 | [inference.proto](proto/cybericebox/brain/v2/inference.proto) | gRPC, the same address: where the models come from |
+| [runs.proto](proto/cybericebox/brain/v2/runs.proto) | gRPC, the same address: making and removing runs |
 | [state.proto](proto/cybericebox/brain/v2/state.proto) | gRPC, the same address: version, limits and their use |
 | [statistics.proto](proto/cybericebox/brain/v2/statistics.proto) | gRPC, the same address: what creating modules took, in counts |
 | [chat.openapi.yaml](api/chat.openapi.yaml) | HTTP and server-sent events: one chat, at the address the controller answered |
+| [run.openapi.yaml](api/run.openapi.yaml) | the same for one run |
 
 ## Develop
 

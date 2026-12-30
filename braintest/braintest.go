@@ -73,6 +73,10 @@ type Brain struct {
 	inferenceGroups   []*brainv2.RoleGroup
 
 	state *brainv2.GetServerStateResponse
+
+	runs     map[string]*fakeRun
+	runDelay time.Duration
+	runUse   *brainv2.EndRunResponse
 }
 
 // Chat is what the fake knows of one chat.
@@ -107,7 +111,7 @@ type fakeChat struct {
 // Start runs a fake until the test ends.
 func Start(tb testing.TB) *Brain {
 	tb.Helper()
-	b := &Brain{Token: rand.Text(), lifetime: 30 * 24 * time.Hour, chats: map[string]*fakeChat{}, requests: map[string]string{}, drop: make(chan struct{})}
+	b := &Brain{Token: rand.Text(), lifetime: 30 * 24 * time.Hour, chats: map[string]*fakeChat{}, requests: map[string]string{}, drop: make(chan struct{}), runs: map[string]*fakeRun{}}
 	b.inferenceDefault = &brainv2.Inference{
 		Protocol: brainv2.InferenceProtocol_INFERENCE_PROTOCOL_OPENAI, BaseUrl: "https://models.example.com/v1", KeySet: true, Model: "default-model",
 	}
@@ -126,6 +130,7 @@ func Start(tb testing.TB) *Brain {
 	brainv2.RegisterCreationStatisticsServer(server, &statistics{controller: controller{b: b}})
 	brainv2.RegisterInferenceSettingsServer(server, &inference{controller: controller{b: b}})
 	brainv2.RegisterServerStateServer(server, &serverState{controller: controller{b: b}})
+	brainv2.RegisterRunsServer(server, &runs{controller: controller{b: b}})
 	go func() { _ = server.Serve(listener) }()
 	tb.Cleanup(func() {
 		server.Stop()
@@ -134,6 +139,9 @@ func Start(tb testing.TB) *Brain {
 		var servers []*httptest.Server
 		for _, c := range b.chats {
 			servers = append(servers, c.server)
+		}
+		for _, r := range b.runs {
+			servers = append(servers, r.server)
 		}
 		b.mu.Unlock()
 		for _, s := range servers {

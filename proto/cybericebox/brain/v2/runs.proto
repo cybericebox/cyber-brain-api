@@ -1,0 +1,62 @@
+// Runs: Cyber Brain works through one task the way a participant does, and the client judges its answers.
+//
+// The client owns the task: it prepares whatever the task needs, gives its text and files, and knows the right answers. They
+// are never asked for: an answer is handed out and the client says whether it is accepted.
+//
+// These calls only make a run and remove it. The run itself is spoken to at the address of the answer over HTTP and SSE
+// (api/run.openapi.yaml), as a chat is. It is served at the address of the controller, with the same certificate, errors and
+// repeats (controller.proto). A server that makes no runs answers UNIMPLEMENTED.
+//
+// More errors:
+//   FAILED_PRECONDITION  no model is set (inference.proto)
+//   RESOURCE_EXHAUSTED   with the reasons
+//                          TOO_MANY_RUNS  the subject has as many runs as one may have (metadata "limit")
+//                          RUNS_FULL      as many runs are going on as may be at once (metadata "limit")
+
+syntax = "proto3";
+
+package cybericebox.brain.v2;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/cybericebox/cyber-brain-api/gen/cybericebox/brain/v2;brainv2";
+
+service Runs {
+  // StartRun makes a run of the subject. It may take minutes until its address answers; until then it refuses with "not_up".
+  // Repeating the call with the same request_id gives the same run as long as it is there.
+  rpc StartRun(StartRunRequest) returns (StartRunResponse);
+
+  // EndRun removes a run, finished or not, and says what it used. The client calls it once it has the result: a run that
+  // has finished still takes its place. NOT_FOUND means there is nothing left to end.
+  rpc EndRun(EndRunRequest) returns (EndRunResponse);
+}
+
+message StartRunRequest {
+  string subject = 1;
+  // Chosen by the client, unique for every run it means to make (a UUID).
+  string request_id = 2;
+}
+
+message Run {
+  // Opaque; letters, digits and "._~-", at most 128 characters.
+  string run_id = 1;
+  // host:port of the HTTPS server of this run. Its certificate is verified against the pinned CA, for that host.
+  string address = 2;
+  // When the run is removed at the latest, whatever it does.
+  google.protobuf.Timestamp ends_at = 3;
+}
+
+message StartRunResponse {
+  Run run = 1;
+}
+
+message EndRunRequest {
+  string subject = 1;
+  string run_id = 2;
+}
+
+message EndRunResponse {
+  int64 tokens = 1;
+  // In the unit of the server of the models; 0 when it says no cost.
+  double cost = 2;
+}

@@ -101,7 +101,7 @@ func TestTheReadmeShowsCompiledCode(t *testing.T) {
 	must(t, err)
 	var compiled strings.Builder
 	for _, path := range []string{
-		"examples/module/main.go", "client/example_test.go", "chat/example_test.go", "braintest/example_test.go",
+		"examples/module/main.go", "examples/solve/solve.go", "client/example_test.go", "chat/example_test.go", "braintest/example_test.go",
 	} {
 		source, err := os.ReadFile(root + path)
 		must(t, err)

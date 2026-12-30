@@ -55,6 +55,12 @@ func (ch *Chat) Events(ctx context.Context, after uint64) iter.Seq2[chat.Event, 
 	}
 }
 
+// closedChat says that this is the last event of a chat.
+func closedChat(event chat.Event) bool {
+	var status chat.Status
+	return event.Type == chat.TypeStatus && json.Unmarshal(event.Data, &status) == nil && status.Status == chat.StatusClosed
+}
+
 var errStreamBroken = errors.New("client: the event stream broke off")
 
 // stream reads one connection. stop says the loop is over for good.
@@ -111,8 +117,7 @@ func (ch *Chat) stream(ctx context.Context, after *uint64, yield func(chat.Event
 			return true, alive, nil
 		}
 		idle.Reset(ch.client.cfg.IdleTimeout)
-		var status chat.Status
-		if event.Type == chat.TypeStatus && json.Unmarshal(event.Data, &status) == nil && status.Status == chat.StatusClosed {
+		if ch.over(event) {
 			return true, alive, nil
 		}
 	}
